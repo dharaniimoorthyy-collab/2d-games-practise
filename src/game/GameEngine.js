@@ -1,4 +1,5 @@
 import { CANVAS_CONFIG, getLevelById } from './constants';
+import { createEnemiesForLevel, createHazardsForLevel, updateEnemyAI } from './entities';
 import { getItemDef } from './items';
 import { GameLoop } from './GameLoop';
 import { InputHandler } from './InputHandler';

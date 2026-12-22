@@ -190,22 +190,41 @@ export class GameEngine {
       activated: false,
     };
 
-    // Room labels & emergency light beacons for Abandoned Medical Wing
-    this.roomLabels = [
-      { text: 'TRIAGE', x: 135, y: 200 },
-      { text: 'WARD A', x: 380, y: 80 },
-      { text: 'PHARMACY', x: 380, y: 560 },
-      { text: 'CENTRAL HALL', x: 520, y: 315 },
-      { text: 'AIRLOCK', x: 885, y: 315 },
-    ];
-    this.emergencyLights = [
-      { x: 160, y: 60, color: '#38bdf8' },
-      { x: 385, y: 205, color: '#ef4444' },
-      { x: 560, y: 60, color: '#38bdf8' },
-      { x: 645, y: 560, color: '#ef4444' },
-      { x: 940, y: 120, color: '#38bdf8' },
-      { x: 940, y: 520, color: '#ef4444' },
-    ];
+    // Room labels & emergency light beacons (Level 1 vs Level 2)
+    this.isLevel2 = this.level.id === 'sector-02';
+    this.levelDrainMult = this.isLevel2 ? 1.25 : 1.0;
+    this.batteryDrainRate = this.isLevel2 ? 1.45 : 0.65;
+
+    this.roomLabels = this.isLevel2
+      ? [
+          { text: 'TUNNEL A', x: 135, y: 200 },
+          { text: 'PIPE JUNCTION', x: 380, y: 80 },
+          { text: 'HIDDEN CACHE', x: 380, y: 560 },
+          { text: 'MAIN CONDUIT', x: 520, y: 315 },
+          { text: 'EMERGENCY EXIT', x: 885, y: 315 },
+        ]
+      : [
+          { text: 'TRIAGE', x: 135, y: 200 },
+          { text: 'WARD A', x: 380, y: 80 },
+          { text: 'PHARMACY', x: 380, y: 560 },
+          { text: 'CENTRAL HALL', x: 520, y: 315 },
+          { text: 'AIRLOCK', x: 885, y: 315 },
+        ];
+    this.emergencyLights = this.isLevel2
+      ? [
+          { x: 160, y: 60, color: '#f59e0b' },
+          { x: 385, y: 205, color: '#ef4444' },
+          { x: 560, y: 60, color: '#f59e0b' },
+          { x: 890, y: 120, color: '#ef4444' },
+        ]
+      : [
+          { x: 160, y: 60, color: '#38bdf8' },
+          { x: 385, y: 205, color: '#ef4444' },
+          { x: 560, y: 60, color: '#38bdf8' },
+          { x: 645, y: 560, color: '#ef4444' },
+          { x: 940, y: 120, color: '#38bdf8' },
+          { x: 940, y: 520, color: '#ef4444' },
+        ];
 
     // Beginner-friendly guided objective tracker
     this.tutorialMoved = false;
@@ -676,8 +695,8 @@ export class GameEngine {
     p.y += p.vy * dt;
     this.resolveCollisions();
 
-    // Continuous Oxygen Drain (separate from Health)
-    const drainRate = (sprinting ? this.sprintDrainMult : 1.0) * this.difficultyMult;
+    // Continuous Oxygen Drain (separate from Health, scaled by level & difficulty)
+    const drainRate = (sprinting ? this.sprintDrainMult : 1.0) * this.difficultyMult * this.levelDrainMult;
     this.oxygenSeconds = Math.max(0, this.oxygenSeconds - dt * drainRate);
     this.oxygen = (this.oxygenSeconds / this.oxygenMaxSeconds) * 100;
 
@@ -764,9 +783,9 @@ export class GameEngine {
       if (ring.life <= 0) this.pickupRings.splice(i, 1);
     }
 
-    // Flashlight battery drain
+    // Flashlight battery drain (faster in Level 2 Maintenance Tunnels)
     if (p.flashlightOn && p.battery > 0) {
-      p.battery = Math.max(0, p.battery - dt * 0.65);
+      p.battery = Math.max(0, p.battery - dt * this.batteryDrainRate);
       if (p.battery <= 0) p.flashlightOn = false;
     }
 
@@ -838,8 +857,8 @@ export class GameEngine {
     ctx.translate(offsetX + shakeX, offsetY + shakeY);
     ctx.scale(scale, scale);
 
-    // Facility floor
-    ctx.fillStyle = '#0a111e';
+    // Facility floor (darker industrial tone in Maintenance Tunnels)
+    ctx.fillStyle = this.isLevel2 ? '#06090f' : '#0a111e';
     ctx.fillRect(0, 0, this.worldWidth, this.worldHeight);
 
     // Floor grid

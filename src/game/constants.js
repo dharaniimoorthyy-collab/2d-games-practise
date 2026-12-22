@@ -57,12 +57,12 @@ export const LEVELS = [
     id: 'sector-02',
     number: 2,
     code: 'SEC-02',
-    name: 'Hydroponics Bay',
+    name: 'Maintenance Tunnels',
     difficulty: 'ELEVATED',
     o2Rate: '1.25x',
-    objective: 'Restore power to the bio-dome air scrubbers.',
-    description: 'Darkened growth chambers drift in zero-pressure silence. Reroute power cells to revive the scrubbers.',
-    oxygenSeconds: 160,
+    objective: 'Find the Repair Fuse, restore power, and unlock the emergency door.',
+    description: 'Dark industrial tunnels packed with sparking conduits, electrical hazards, and narrow pipes. Manage your flashlight battery and oxygen carefully.',
+    oxygenSeconds: 155,
     minimap: {
       player: { x: 20, y: 52 },
       markers: [

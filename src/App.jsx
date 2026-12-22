@@ -25,10 +25,12 @@ export function App() {
   const [activeLevelId, setActiveLevelId] = useState('sector-01');
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [unlockedLevels, setUnlockedLevels] = useState(loadUnlockedLevels);
+  const [gameOverReason, setGameOverReason] = useState('O₂ DEPLETED');
   const [runKey, setRunKey] = useState(0);
   const [hudData, setHudData] = useState({
     oxygen: INITIAL_VITALS.oxygen,
     oxygenSeconds: INITIAL_VITALS.oxygenSeconds,
+    health: INITIAL_VITALS.health,
     battery: INITIAL_VITALS.battery,
     interactionPrompt: null,
   });
@@ -54,6 +56,7 @@ export function App() {
     setHudData({
       oxygen: 100,
       oxygenSeconds: level.oxygenSeconds,
+      health: 100,
       battery: INITIAL_VITALS.battery,
       interactionPrompt: null,
     });
@@ -78,6 +81,11 @@ export function App() {
     setRunKey((prev) => prev + 1);
     resetHud(activeLevelId);
     setGameState(GAME_STATES.PLAYING);
+  };
+
+  const handleGameOver = (reason = 'O₂ DEPLETED') => {
+    setGameOverReason(reason);
+    setGameState(GAME_STATES.GAME_OVER);
   };
 
   const handleLevelComplete = () => {
@@ -115,12 +123,13 @@ export function App() {
             isPaused={isPaused}
             onPauseToggle={handleTogglePause}
             onHudUpdate={setHudData}
-            onGameOver={() => setGameState(GAME_STATES.GAME_OVER)}
+            onGameOver={handleGameOver}
           />
           <HUD
             levelId={activeLevelId}
             oxygen={hudData.oxygen}
             oxygenSeconds={hudData.oxygenSeconds}
+            health={hudData.health}
             battery={hudData.battery}
             interactionPrompt={hudData.interactionPrompt}
             isPaused={isPaused}
@@ -130,6 +139,7 @@ export function App() {
           <GameOverlays
             gameState={gameState}
             levelId={activeLevelId}
+            gameOverReason={gameOverReason}
             settings={settings}
             onUpdateSettings={setSettings}
             onResume={() => setGameState(GAME_STATES.PLAYING)}
@@ -140,7 +150,7 @@ export function App() {
             onCancelRestart={() => setGameState(GAME_STATES.PAUSED)}
             onNextLevel={handleNextLevel}
             onExitToMenu={handleExitToMenu}
-            onPreviewGameOver={() => setGameState(GAME_STATES.GAME_OVER)}
+            onPreviewGameOver={() => handleGameOver('O₂ DEPLETED')}
             onPreviewComplete={handleLevelComplete}
           />
         </>

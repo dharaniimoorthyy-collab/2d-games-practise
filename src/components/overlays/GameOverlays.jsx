@@ -6,6 +6,7 @@ import './GameOverlays.css';
 export function GameOverlays({
   gameState,
   levelId,
+  gameOverReason = 'O₂ DEPLETED',
   settings,
   onUpdateSettings,
   onResume,
@@ -93,7 +94,7 @@ export function GameOverlays({
       {/* GAME OVER SCREEN */}
       {gameState === GAME_STATES.GAME_OVER && (
         <div className="oz-modal oz-modal--danger">
-          <span className="oz-modal__eyebrow">CRITICAL FAILURE // O₂ DEPLETED</span>
+          <span className="oz-modal__eyebrow">CRITICAL FAILURE // {gameOverReason}</span>
           <h2 className="oz-modal__title">Game Over</h2>
           <p className="oz-modal__subtitle">
             Life support failed in <strong>{level.name}</strong>.

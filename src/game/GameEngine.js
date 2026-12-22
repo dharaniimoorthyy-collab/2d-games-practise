@@ -10,7 +10,8 @@ const DIFFICULTY_MULT = {
 
 /**
  * Core game engine decoupled from React UI.
- * Handles player movement, sliding collision, flashlight, oxygen survival, and interactions.
+ * Handles player movement, sliding collision, flashlight, oxygen survival,
+ * health/damage system, hazards, patrolling drones, and recovery items.
  */
 export class GameEngine {
   constructor(canvas, callbacks = {}) {
@@ -39,14 +40,14 @@ export class GameEngine {
     this.worldWidth = 1040;
     this.worldHeight = 620;
 
-    // Configurable oxygen survival state
+    // Separate Oxygen survival resource
     this.oxygenMaxSeconds = this.level.oxygenSeconds || 180;
     this.oxygenSeconds = this.oxygenMaxSeconds;
     this.oxygen = 100;
     this.sprintDrainMult = 1.85;
     this.warningPulse = 0;
 
-    // Player state
+    // Separate Health & Damage state
     this.player = {
       x: 160,
       y: 310,
@@ -63,7 +64,15 @@ export class GameEngine {
       animTime: 0,
       flashlightOn: true,
       battery: 100,
+      health: 100,
+      maxHealth: 100,
+      invulnTimer: 0,
     };
+
+    // Screen injury feedback
+    this.damageFlash = 0;
+    this.shakeTime = 0;
+    this.shakeIntensity = 0;
 
     this.particles = [];
     this.stepTimer = 0;
@@ -84,6 +93,49 @@ export class GameEngine {
       { x: 840, y: 220, w: 72, h: 56 },
     ];
 
+    // Environmental Hazard Zones (toxic leak & electrical arc)
+    this.hazards = [
+      { id: 'hz-1', type: 'toxic', x: 315, y: 265, w: 110, h: 86, damage: 12 },
+      { id: 'hz-2', type: 'electric', x: 595, y: 95, w: 96, h: 78, damage: 18 },
+      { id: 'hz-3', type: 'toxic', x: 790, y: 485, w: 135, h: 75, damage: 12 },
+    ];
+
+    // Patrolling security drones (chase player when nearby)
+    this.enemies = [
+      {
+        id: 'drone-1',
+        x: 520,
+        y: 130,
+        homeX: 520,
+        homeY: 130,
+        patrolX: 350,
+        patrolY: 130,
+        dir: 1,
+        radius: 14,
+        speed: 78,
+        chaseSpeed: 118,
+        detectRange: 175,
+        damage: 20,
+        angle: 0,
+      },
+      {
+        id: 'drone-2',
+        x: 840,
+        y: 360,
+        homeX: 840,
+        homeY: 360,
+        patrolX: 930,
+        patrolY: 430,
+        dir: 1,
+        radius: 14,
+        speed: 86,
+        chaseSpeed: 124,
+        detectRange: 185,
+        damage: 22,
+        angle: 0,
+      },
+    ];
+
     // Oxygen Refill Stations & other interactive props
     this.interactables = [
       {
@@ -95,7 +147,6 @@ export class GameEngine {
         key: 'E',
         label: 'Refill Oxygen (Station)',
         color: '#38bdf8',
-        cooldown: 0,
       },
       {
         id: 'o2-station-2',
@@ -106,7 +157,6 @@ export class GameEngine {
         key: 'E',
         label: 'Refill Oxygen (Station)',
         color: '#38bdf8',
-        cooldown: 0,
       },
       {
         id: 'terminal',
@@ -132,11 +182,17 @@ export class GameEngine {
       },
     ];
 
-    // Collectible Oxygen Tanks (auto-pickup on contact)
+    // Collectible Oxygen Tanks
     this.tanks = [
       { id: 'tank-1', x: 150, y: 135, radius: 14, restore: 25, collected: false },
       { id: 'tank-2', x: 375, y: 465, radius: 14, restore: 25, collected: false },
       { id: 'tank-3', x: 855, y: 410, radius: 14, restore: 25, collected: false },
+    ];
+
+    // Collectible Health Medkits (separate from oxygen)
+    this.medkits = [
+      { id: 'med-1', x: 150, y: 485, radius: 14, heal: 30, collected: false },
+      { id: 'med-2', x: 645, y: 195, radius: 14, heal: 30, collected: false },
     ];
 
     this.nearbyInteractable = null;
@@ -207,6 +263,27 @@ export class GameEngine {
     this.oxygen = (this.oxygenSeconds / this.oxygenMaxSeconds) * 100;
   }
 
+  applyDamage(amount, sourceLabel = 'DAMAGE') {
+    const p = this.player;
+    if (p.invulnTimer > 0 || this.isGameOver) return;
+
+    const scaled = Math.max(1, Math.round(amount * this.difficultyMult));
+    p.health = Math.max(0, p.health - scaled);
+    p.invulnTimer = 0.85; // Fair invulnerability window
+
+    // Injury feedback: red flash + subtle camera shake
+    this.damageFlash = 0.6;
+    this.shakeTime = 0.25;
+    this.shakeIntensity = 7;
+    this.showFeedback(`-${scaled} HP (${sourceLabel})`, '#ef4444');
+    this.pushHudUpdate();
+
+    if (p.health <= 0) {
+      this.isGameOver = true;
+      this.onGameOver('SUIT INTEGRITY LOST');
+    }
+  }
+
   showFeedback(text, color = '#38bdf8') {
     this.feedback = {
       text,
@@ -232,6 +309,7 @@ export class GameEngine {
     this.onHudUpdate({
       oxygen: this.oxygen,
       oxygenSeconds: this.oxygenSeconds,
+      health: this.player.health,
       battery: this.player.battery,
       interactionPrompt: this.nearbyInteractable
         ? { key: this.nearbyInteractable.key, label: this.nearbyInteractable.label }
@@ -243,7 +321,11 @@ export class GameEngine {
     if (this.isPaused || this.isGameOver) return;
 
     const p = this.player;
-    this.warningPulse += dt * (this.oxygen <= 10 ? 7 : 3.5);
+    this.warningPulse += dt * (this.oxygen <= 10 || p.health <= 25 ? 7 : 3.5);
+
+    if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+    if (this.damageFlash > 0) this.damageFlash = Math.max(0, this.damageFlash - dt * 1.9);
+    if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
 
     // Input direction (WASD + Arrow Keys)
     let moveX = 0;
@@ -307,7 +389,7 @@ export class GameEngine {
     p.y += p.vy * dt;
     this.resolveCollisions();
 
-    // Continuous Oxygen Drain (faster when sprinting & scaled by difficulty)
+    // Continuous Oxygen Drain (separate from Health)
     const drainRate = (sprinting ? this.sprintDrainMult : 1.0) * this.difficultyMult;
     this.oxygenSeconds = Math.max(0, this.oxygenSeconds - dt * drainRate);
     this.oxygen = (this.oxygenSeconds / this.oxygenMaxSeconds) * 100;
@@ -316,8 +398,54 @@ export class GameEngine {
       this.oxygen = 0;
       this.isGameOver = true;
       this.pushHudUpdate();
-      this.onGameOver();
+      this.onGameOver('O₂ DEPLETED');
       return;
+    }
+
+    // Environmental Hazard Collision
+    for (const hz of this.hazards) {
+      if (
+        p.x + p.radius * 0.6 > hz.x &&
+        p.x - p.radius * 0.6 < hz.x + hz.w &&
+        p.y + p.radius * 0.6 > hz.y &&
+        p.y - p.radius * 0.6 < hz.y + hz.h
+      ) {
+        this.applyDamage(hz.damage, hz.type === 'electric' ? 'SHOCK' : 'TOXIC');
+      }
+    }
+
+    // Update Enemies (patrol + chase + attack)
+    for (const enemy of this.enemies) {
+      const dx = p.x - enemy.x;
+      const dy = p.y - enemy.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist < enemy.detectRange) {
+        // Chase player
+        const nx = dx / (dist || 1);
+        const ny = dy / (dist || 1);
+        enemy.x += nx * enemy.chaseSpeed * dt;
+        enemy.y += ny * enemy.chaseSpeed * dt;
+        enemy.angle = Math.atan2(ny, nx);
+      } else {
+        // Patrol between home and patrol target
+        const targetX = enemy.dir > 0 ? enemy.patrolX : enemy.homeX;
+        const targetY = enemy.dir > 0 ? enemy.patrolY : enemy.homeY;
+        const tx = targetX - enemy.x;
+        const ty = targetY - enemy.y;
+        const tdist = Math.hypot(tx, ty);
+        if (tdist < 6) {
+          enemy.dir *= -1;
+        } else {
+          enemy.x += (tx / tdist) * enemy.speed * dt;
+          enemy.y += (ty / tdist) * enemy.speed * dt;
+          enemy.angle = Math.atan2(ty, tx);
+        }
+      }
+
+      if (dist < enemy.radius + p.radius) {
+        this.applyDamage(enemy.damage, 'DRONE HIT');
+      }
     }
 
     // Collectible Oxygen Tank pickups
@@ -331,13 +459,26 @@ export class GameEngine {
       }
     }
 
+    // Collectible Medkit pickups (health recovery)
+    for (const med of this.medkits) {
+      if (med.collected) continue;
+      if (Math.hypot(p.x - med.x, p.y - med.y) <= p.radius + med.radius + 4) {
+        if (p.health < p.maxHealth) {
+          med.collected = true;
+          p.health = Math.min(p.maxHealth, p.health + med.heal);
+          this.showFeedback(`+${med.heal} HP MEDKIT`, '#22c55e');
+          this.pushHudUpdate();
+        }
+      }
+    }
+
     // Flashlight battery drain
     if (p.flashlightOn && p.battery > 0) {
       p.battery = Math.max(0, p.battery - dt * 0.65);
       if (p.battery <= 0) p.flashlightOn = false;
     }
 
-    // Update particles
+    // Particles
     for (let i = this.particles.length - 1; i >= 0; i -= 1) {
       const pt = this.particles[i];
       pt.x += pt.vx * dt;
@@ -346,7 +487,7 @@ export class GameEngine {
       if (pt.life <= 0) this.particles.splice(i, 1);
     }
 
-    // Update feedback toast
+    // Feedback toast
     if (this.feedback.timer > 0) {
       this.feedback.timer -= dt;
       this.feedback.y -= dt * 18;
@@ -396,9 +537,11 @@ export class GameEngine {
     ctx.fillRect(0, 0, width, height);
 
     const { scale, offsetX, offsetY } = this.getWorldTransform();
+    const shakeX = this.shakeTime > 0 ? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
+    const shakeY = this.shakeTime > 0 ? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
 
     ctx.save();
-    ctx.translate(offsetX, offsetY);
+    ctx.translate(offsetX + shakeX, offsetY + shakeY);
     ctx.scale(scale, scale);
 
     // Facility floor
@@ -419,6 +562,27 @@ export class GameEngine {
     }
     ctx.stroke();
 
+    // Environmental Hazard Zones
+    const hzPulse = 0.5 + 0.5 * Math.sin(this.warningPulse * 1.3);
+    for (const hz of this.hazards) {
+      ctx.save();
+      ctx.fillStyle =
+        hz.type === 'electric'
+          ? `rgba(245, 158, 11, ${(0.12 + hzPulse * 0.1).toFixed(3)})`
+          : `rgba(239, 68, 68, ${(0.12 + hzPulse * 0.09).toFixed(3)})`;
+      ctx.fillRect(hz.x, hz.y, hz.w, hz.h);
+      ctx.strokeStyle = hz.type === 'electric' ? 'rgba(245, 158, 11, 0.55)' : 'rgba(239, 68, 68, 0.5)';
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(hz.x, hz.y, hz.w, hz.h);
+      ctx.setLineDash([]);
+      ctx.fillStyle = hz.type === 'electric' ? '#fbbf24' : '#f87171';
+      ctx.font = 'bold 10px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(hz.type === 'electric' ? '⚡ HAZARD' : '☣ LEAK', hz.x + hz.w / 2, hz.y + hz.h / 2 + 4);
+      ctx.restore();
+    }
+
     // Collectible Oxygen Tanks
     for (const tank of this.tanks) {
       if (tank.collected) continue;
@@ -437,6 +601,26 @@ export class GameEngine {
       ctx.font = 'bold 8px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.fillText('O₂', 0, 3);
+      ctx.restore();
+    }
+
+    // Collectible Medkits
+    for (const med of this.medkits) {
+      if (med.collected) continue;
+      ctx.save();
+      ctx.translate(med.x, med.y);
+      ctx.fillStyle = 'rgba(34, 197, 94, 0.16)';
+      ctx.beginPath();
+      ctx.arc(0, 0, med.radius + 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-10, -9, 20, 18);
+      ctx.strokeRect(-10, -9, 20, 18);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-2.5, -5.5, 5, 11);
+      ctx.fillRect(-5.5, -2.5, 11, 5);
       ctx.restore();
     }
 
@@ -481,6 +665,29 @@ export class GameEngine {
       ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
     }
 
+    // Patrolling Enemies (Drones)
+    for (const enemy of this.enemies) {
+      ctx.save();
+      ctx.translate(enemy.x, enemy.y);
+      ctx.rotate(enemy.angle);
+      ctx.beginPath();
+      ctx.arc(0, 0, enemy.radius + 4, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.18)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, enemy.radius, 0, Math.PI * 2);
+      ctx.fillStyle = '#1f2937';
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2;
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(6, 0, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#ef4444';
+      ctx.fill();
+      ctx.restore();
+    }
+
     // Directional flashlight cone
     if (this.player.flashlightOn && this.player.battery > 0) {
       const p = this.player;
@@ -501,41 +708,44 @@ export class GameEngine {
       ctx.restore();
     }
 
-    // Player rendering
+    // Player rendering (blinks subtly during i-frames)
     const p = this.player;
     const bob = p.isMoving ? Math.sin(p.animTime) * (p.isSprinting ? 2.6 : 1.5) : 0;
+    const blinkSkip = p.invulnTimer > 0 && Math.floor(p.invulnTimer * 16) % 2 === 0;
 
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(p.angle);
+    if (!blinkSkip) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
 
-    ctx.beginPath();
-    ctx.arc(0, 0, p.radius + (p.isSprinting ? 5 : 2), 0, Math.PI * 2);
-    ctx.fillStyle = p.isSprinting ? 'rgba(245, 158, 11, 0.22)' : 'rgba(6, 182, 212, 0.1)';
-    ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius + (p.isSprinting ? 5 : 2), 0, Math.PI * 2);
+      ctx.fillStyle = p.isSprinting ? 'rgba(245, 158, 11, 0.22)' : 'rgba(6, 182, 212, 0.1)';
+      ctx.fill();
 
-    ctx.fillStyle = '#0f172a';
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.5;
-    ctx.fillRect(-17, -9 + bob * 0.4, 9, 18);
-    ctx.strokeRect(-17, -9 + bob * 0.4, 9, 18);
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-17, -9 + bob * 0.4, 9, 18);
+      ctx.strokeRect(-17, -9 + bob * 0.4, 9, 18);
 
-    ctx.beginPath();
-    ctx.arc(0, bob * 0.3, p.radius - 2, 0, Math.PI * 2);
-    ctx.fillStyle = '#1e293b';
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = p.isSprinting ? '#f59e0b' : '#38bdf8';
-    ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, bob * 0.3, p.radius - 2, 0, Math.PI * 2);
+      ctx.fillStyle = '#1e293b';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = p.invulnTimer > 0 ? '#ef4444' : p.isSprinting ? '#f59e0b' : '#38bdf8';
+      ctx.stroke();
 
-    ctx.beginPath();
-    ctx.arc(6, bob * 0.3, 6.5, -0.9, 0.9);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fill();
+      ctx.beginPath();
+      ctx.arc(6, bob * 0.3, 6.5, -0.9, 0.9);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fill();
 
-    ctx.restore();
+      ctx.restore();
+    }
 
-    // Floating interaction/pickup feedback
+    // Floating feedback
     if (this.feedback.timer > 0) {
       const alpha = Math.min(1, this.feedback.timer);
       ctx.save();
@@ -549,12 +759,14 @@ export class GameEngine {
 
     ctx.restore();
 
-    // Screen-space Low / Critical Oxygen warning vignette
-    if (this.oxygen <= 25) {
-      const isCritical = this.oxygen <= 10;
+    // Screen-space Low/Critical Oxygen or Low Health vignette
+    if (this.oxygen <= 25 || p.health <= 30) {
+      const isCritical = this.oxygen <= 10 || p.health <= 25;
       const pulse = 0.5 + 0.5 * Math.sin(this.warningPulse);
       const strength = (isCritical ? 0.32 : 0.16) * (0.65 + 0.35 * pulse);
-      const color = isCritical ? `rgba(239, 68, 68, ${strength.toFixed(3)})` : `rgba(245, 158, 11, ${strength.toFixed(3)})`;
+      const color = isCritical
+        ? `rgba(239, 68, 68, ${strength.toFixed(3)})`
+        : `rgba(245, 158, 11, ${strength.toFixed(3)})`;
       const vignette = ctx.createRadialGradient(
         width / 2,
         height / 2,
@@ -566,6 +778,12 @@ export class GameEngine {
       vignette.addColorStop(0, 'rgba(0,0,0,0)');
       vignette.addColorStop(1, color);
       ctx.fillStyle = vignette;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    // Immediate red injury flash
+    if (this.damageFlash > 0) {
+      ctx.fillStyle = `rgba(239, 68, 68, ${(this.damageFlash * 0.4).toFixed(3)})`;
       ctx.fillRect(0, 0, width, height);
     }
   }

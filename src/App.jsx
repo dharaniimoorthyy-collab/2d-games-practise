@@ -3,7 +3,7 @@ import { GameCanvas } from './components/GameCanvas';
 import { HUD } from './components/HUD';
 import { MainMenu } from './components/MainMenu';
 import { GameOverlays } from './components/overlays/GameOverlays';
-import { DEFAULT_SETTINGS, GAME_STATES, getLevelById, LEVELS } from './game/constants';
+import { DEFAULT_SETTINGS, GAME_STATES, getLevelById, INITIAL_VITALS, LEVELS } from './game/constants';
 
 const STORAGE_KEY = 'oxygen-zero-unlocked-levels';
 
@@ -26,6 +26,10 @@ export function App() {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [unlockedLevels, setUnlockedLevels] = useState(loadUnlockedLevels);
   const [runKey, setRunKey] = useState(0);
+  const [hudData, setHudData] = useState({
+    battery: INITIAL_VITALS.battery,
+    interactionPrompt: null,
+  });
 
   const unlockNextFor = (levelId) => {
     const current = getLevelById(levelId);
@@ -43,9 +47,17 @@ export function App() {
     });
   };
 
+  const resetHud = () => {
+    setHudData({
+      battery: INITIAL_VITALS.battery,
+      interactionPrompt: null,
+    });
+  };
+
   const handleStart = (levelId = activeLevelId) => {
     setActiveLevelId(levelId);
     setRunKey((prev) => prev + 1);
+    resetHud();
     setGameState(GAME_STATES.PLAYING);
   };
 
@@ -59,6 +71,7 @@ export function App() {
 
   const handleConfirmRestart = () => {
     setRunKey((prev) => prev + 1);
+    resetHud();
     setGameState(GAME_STATES.PLAYING);
   };
 
@@ -73,6 +86,7 @@ export function App() {
     unlockNextFor(activeLevelId);
     setActiveLevelId(next.id);
     setRunKey((prev) => prev + 1);
+    resetHud();
     setGameState(GAME_STATES.PLAYING);
   };
 
@@ -89,9 +103,16 @@ export function App() {
         />
       ) : (
         <>
-          <GameCanvas key={runKey} isPaused={isPaused} />
+          <GameCanvas
+            key={runKey}
+            isPaused={isPaused}
+            onPauseToggle={handleTogglePause}
+            onHudUpdate={setHudData}
+          />
           <HUD
             levelId={activeLevelId}
+            battery={hudData.battery}
+            interactionPrompt={hudData.interactionPrompt}
             isPaused={isPaused}
             onTogglePause={handleTogglePause}
             onExitToMenu={handleExitToMenu}

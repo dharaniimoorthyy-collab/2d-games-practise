@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { GameEngine } from '../game/GameEngine';
 import './GameCanvas.css';
 
-export function GameCanvas({ isPaused }) {
+export function GameCanvas({ isPaused, onPauseToggle, onHudUpdate }) {
   const canvasRef = useRef(null);
   const engineRef = useRef(null);
 
@@ -10,7 +10,10 @@ export function GameCanvas({ isPaused }) {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const engine = new GameEngine(canvas);
+    const engine = new GameEngine(canvas, {
+      onPauseToggle,
+      onHudUpdate,
+    });
     engine.init();
     engineRef.current = engine;
 
@@ -18,6 +21,8 @@ export function GameCanvas({ isPaused }) {
       engine.destroy();
       engineRef.current = null;
     };
+    // Intentionally mount engine once per runKey
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

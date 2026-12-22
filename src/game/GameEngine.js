@@ -190,59 +190,77 @@ export class GameEngine {
       activated: false,
     };
 
-    // Room labels & emergency light beacons (Level 1, Level 2, Level 3)
+    // Room labels & emergency light beacons (Levels 1-4)
     this.isLevel2 = this.level.id === 'sector-02';
     this.isLevel3 = this.level.id === 'sector-03';
-    this.levelDrainMult = this.isLevel3 ? 1.5 : this.isLevel2 ? 1.25 : 1.0;
-    this.batteryDrainRate = this.isLevel3 ? 1.7 : this.isLevel2 ? 1.45 : 0.65;
+    this.isLevel4 = this.level.id === 'sector-04';
+    this.levelDrainMult = this.isLevel4 ? 1.75 : this.isLevel3 ? 1.5 : this.isLevel2 ? 1.25 : 1.0;
+    this.batteryDrainRate = this.isLevel4 ? 1.85 : this.isLevel3 ? 1.7 : this.isLevel2 ? 1.45 : 0.65;
 
-    this.roomLabels = this.isLevel3
+    this.roomLabels = this.isLevel4
       ? [
-          { text: 'AIRLOCK BAY', x: 135, y: 200 },
-          { text: 'WET LAB A', x: 380, y: 80 },
-          { text: 'PUMP ROOM', x: 380, y: 560 },
-          { text: 'CENTRAL BASIN', x: 520, y: 315 },
-          { text: 'RESEARCH EXIT', x: 885, y: 315 },
+          { text: 'SECURITY ENTRY', x: 135, y: 200 },
+          { text: 'SURVEILLANCE', x: 380, y: 80 },
+          { text: 'HIDING BAY', x: 380, y: 560 },
+          { text: 'SECURITY HUB', x: 520, y: 315 },
+          { text: 'EVAC AIRLOCK', x: 885, y: 315 },
         ]
-      : this.isLevel2
+      : this.isLevel3
         ? [
-            { text: 'TUNNEL A', x: 135, y: 200 },
-            { text: 'PIPE JUNCTION', x: 380, y: 80 },
-            { text: 'HIDDEN CACHE', x: 380, y: 560 },
-            { text: 'MAIN CONDUIT', x: 520, y: 315 },
-            { text: 'EMERGENCY EXIT', x: 885, y: 315 },
+            { text: 'AIRLOCK BAY', x: 135, y: 200 },
+            { text: 'WET LAB A', x: 380, y: 80 },
+            { text: 'PUMP ROOM', x: 380, y: 560 },
+            { text: 'CENTRAL BASIN', x: 520, y: 315 },
+            { text: 'RESEARCH EXIT', x: 885, y: 315 },
           ]
-        : [
-            { text: 'TRIAGE', x: 135, y: 200 },
-            { text: 'WARD A', x: 380, y: 80 },
-            { text: 'PHARMACY', x: 380, y: 560 },
-            { text: 'CENTRAL HALL', x: 520, y: 315 },
-            { text: 'AIRLOCK', x: 885, y: 315 },
-          ];
-    this.emergencyLights = this.isLevel3
+        : this.isLevel2
+          ? [
+              { text: 'TUNNEL A', x: 135, y: 200 },
+              { text: 'PIPE JUNCTION', x: 380, y: 80 },
+              { text: 'HIDDEN CACHE', x: 380, y: 560 },
+              { text: 'MAIN CONDUIT', x: 520, y: 315 },
+              { text: 'EMERGENCY EXIT', x: 885, y: 315 },
+            ]
+          : [
+              { text: 'TRIAGE', x: 135, y: 200 },
+              { text: 'WARD A', x: 380, y: 80 },
+              { text: 'PHARMACY', x: 380, y: 560 },
+              { text: 'CENTRAL HALL', x: 520, y: 315 },
+              { text: 'AIRLOCK', x: 885, y: 315 },
+            ];
+    this.emergencyLights = this.isLevel4
       ? [
-          { x: 160, y: 60, color: '#38bdf8' },
-          { x: 385, y: 205, color: '#0ea5e9' },
-          { x: 560, y: 60, color: '#38bdf8' },
-          { x: 645, y: 560, color: '#0ea5e9' },
-          { x: 920, y: 120, color: '#38bdf8' },
-          { x: 920, y: 520, color: '#0ea5e9' },
+          { x: 160, y: 60, color: '#ef4444' },
+          { x: 385, y: 205, color: '#ef4444' },
+          { x: 560, y: 60, color: '#f59e0b' },
+          { x: 645, y: 560, color: '#ef4444' },
+          { x: 920, y: 120, color: '#ef4444' },
+          { x: 920, y: 520, color: '#f59e0b' },
         ]
-      : this.isLevel2
+      : this.isLevel3
         ? [
-            { x: 160, y: 60, color: '#f59e0b' },
-            { x: 385, y: 205, color: '#ef4444' },
-            { x: 560, y: 60, color: '#f59e0b' },
-            { x: 890, y: 120, color: '#ef4444' },
-          ]
-        : [
             { x: 160, y: 60, color: '#38bdf8' },
-            { x: 385, y: 205, color: '#ef4444' },
+            { x: 385, y: 205, color: '#0ea5e9' },
             { x: 560, y: 60, color: '#38bdf8' },
-            { x: 645, y: 560, color: '#ef4444' },
-            { x: 940, y: 120, color: '#38bdf8' },
-            { x: 940, y: 520, color: '#ef4444' },
-          ];
+            { x: 645, y: 560, color: '#0ea5e9' },
+            { x: 920, y: 120, color: '#38bdf8' },
+            { x: 920, y: 520, color: '#0ea5e9' },
+          ]
+        : this.isLevel2
+          ? [
+              { x: 160, y: 60, color: '#f59e0b' },
+              { x: 385, y: 205, color: '#ef4444' },
+              { x: 560, y: 60, color: '#f59e0b' },
+              { x: 890, y: 120, color: '#ef4444' },
+            ]
+          : [
+              { x: 160, y: 60, color: '#38bdf8' },
+              { x: 385, y: 205, color: '#ef4444' },
+              { x: 560, y: 60, color: '#38bdf8' },
+              { x: 645, y: 560, color: '#ef4444' },
+              { x: 940, y: 120, color: '#38bdf8' },
+              { x: 940, y: 520, color: '#ef4444' },
+            ];
 
     // Beginner-friendly guided objective tracker
     this.tutorialMoved = false;
@@ -875,8 +893,14 @@ export class GameEngine {
     ctx.translate(offsetX + shakeX, offsetY + shakeY);
     ctx.scale(scale, scale);
 
-    // Facility floor (flooded blue in Level 3, dark industrial in Level 2)
-    ctx.fillStyle = this.isLevel3 ? '#05101e' : this.isLevel2 ? '#06090f' : '#0a111e';
+    // Facility floor (theme by sector)
+    ctx.fillStyle = this.isLevel4
+      ? '#0b0912'
+      : this.isLevel3
+        ? '#05101e'
+        : this.isLevel2
+          ? '#06090f'
+          : '#0a111e';
     ctx.fillRect(0, 0, this.worldWidth, this.worldHeight);
 
     // Floor grid

@@ -4,6 +4,20 @@ export const GAME_STATES = {
   MENU: 'MENU',
   PLAYING: 'PLAYING',
   PAUSED: 'PAUSED',
+  SETTINGS: 'SETTINGS',
+  RESTARTING: 'RESTARTING',
+  GAME_OVER: 'GAME_OVER',
+  LEVEL_COMPLETE: 'LEVEL_COMPLETE',
+};
+
+export const DEFAULT_SETTINGS = {
+  masterVolume: 75,
+  sfxVolume: 85,
+  muted: false,
+  difficulty: 'NORMAL',
+  reducedMotion: false,
+  showParticles: true,
+  showScanlines: true,
 };
 
 export const CANVAS_CONFIG = {

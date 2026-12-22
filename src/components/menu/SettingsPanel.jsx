@@ -1,5 +1,7 @@
 import { Button } from '../ui/Button';
 
+const DIFFICULTIES = ['EASY', 'NORMAL', 'HARD'];
+
 export function SettingsPanel({ settings, onUpdateSettings, onBack }) {
   const update = (key, value) => {
     onUpdateSettings({ ...settings, [key]: value });
@@ -18,6 +20,41 @@ export function SettingsPanel({ settings, onUpdateSettings, onBack }) {
       </div>
 
       <div className="oz-settings-list">
+        <div className="oz-setting-row">
+          <div>
+            <span className="oz-setting-row__label">Difficulty</span>
+            <span className="oz-setting-row__hint">Adjusts O₂ drain rate and hazard pressure</span>
+          </div>
+          <div className="oz-segmented" role="group" aria-label="Difficulty Selection">
+            {DIFFICULTIES.map((level) => (
+              <button
+                key={level}
+                type="button"
+                className={`oz-segmented__btn ${settings.difficulty === level ? 'oz-segmented__btn--active' : ''}`}
+                onClick={() => update('difficulty', level)}
+              >
+                {level}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="oz-setting-row">
+          <div>
+            <span className="oz-setting-row__label">Mute Audio</span>
+            <span className="oz-setting-row__hint">Silence all master and SFX channels</span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.muted}
+            className={`oz-toggle ${settings.muted ? 'oz-toggle--on' : ''}`}
+            onClick={() => update('muted', !settings.muted)}
+          >
+            <span className="oz-toggle__thumb" />
+          </button>
+        </div>
+
         <label className="oz-setting-row">
           <div>
             <span className="oz-setting-row__label">Master Volume</span>
@@ -28,10 +65,13 @@ export function SettingsPanel({ settings, onUpdateSettings, onBack }) {
               type="range"
               min="0"
               max="100"
+              disabled={settings.muted}
               value={settings.masterVolume}
               onChange={(e) => update('masterVolume', Number(e.target.value))}
             />
-            <span className="oz-setting-row__value">{settings.masterVolume}%</span>
+            <span className="oz-setting-row__value">
+              {settings.muted ? 'MUTE' : `${settings.masterVolume}%`}
+            </span>
           </div>
         </label>
 
@@ -45,12 +85,31 @@ export function SettingsPanel({ settings, onUpdateSettings, onBack }) {
               type="range"
               min="0"
               max="100"
+              disabled={settings.muted}
               value={settings.sfxVolume}
               onChange={(e) => update('sfxVolume', Number(e.target.value))}
             />
-            <span className="oz-setting-row__value">{settings.sfxVolume}%</span>
+            <span className="oz-setting-row__value">
+              {settings.muted ? 'MUTE' : `${settings.sfxVolume}%`}
+            </span>
           </div>
         </label>
+
+        <div className="oz-setting-row">
+          <div>
+            <span className="oz-setting-row__label">Reduced Motion</span>
+            <span className="oz-setting-row__hint">Minimizes UI animations and screen motion</span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.reducedMotion}
+            className={`oz-toggle ${settings.reducedMotion ? 'oz-toggle--on' : ''}`}
+            onClick={() => update('reducedMotion', !settings.reducedMotion)}
+          >
+            <span className="oz-toggle__thumb" />
+          </button>
+        </div>
 
         <div className="oz-setting-row">
           <div>

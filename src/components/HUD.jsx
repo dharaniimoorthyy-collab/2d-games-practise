@@ -174,22 +174,6 @@ export function HUD({
           </div>
         )}
       </div>
-
-      {/* Pause Overlay */}
-      {isPaused && (
-        <div className="oz-hud__pause-overlay">
-          <div className="oz-hud__pause-card">
-            <span className="oz-hud__level-code">{level.code} // {level.name}</span>
-            <h2>SYSTEM PAUSED</h2>
-            <div className="oz-hud__pause-actions">
-              <Button onClick={onTogglePause}>Resume</Button>
-              <Button variant="secondary" onClick={onExitToMenu}>
-                Main Menu
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

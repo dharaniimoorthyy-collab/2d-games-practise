@@ -21,10 +21,13 @@ const DEFAULT_SETTINGS = {
   showScanlines: true,
 };
 
-export function MainMenu({ onStart }) {
+export function MainMenu({ onStart, settings: externalSettings, onUpdateSettings }) {
   const [view, setView] = useState(MENU_VIEWS.HOME);
   const [selectedLevel, setSelectedLevel] = useState('sector-01');
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [localSettings, setLocalSettings] = useState(DEFAULT_SETTINGS);
+
+  const settings = externalSettings || localSettings;
+  const setSettings = onUpdateSettings || setLocalSettings;
 
   const goHome = () => setView(MENU_VIEWS.HOME);
 

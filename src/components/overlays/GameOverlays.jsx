@@ -124,15 +124,23 @@ export function GameOverlays({
         </div>
       )}
 
-      {/* LEVEL COMPLETION SCREEN */}
+      {/* LEVEL COMPLETION / VICTORY SCREEN */}
       {gameState === GAME_STATES.LEVEL_COMPLETE && (
         <div className="oz-modal oz-modal--success">
           <span className="oz-modal__eyebrow">
-            {level.code} // OBJECTIVE VERIFIED
+            {hasNextLevel ? `${level.code} // OBJECTIVE VERIFIED` : 'SHUTTLE LAUNCHED // STATION G0154 ESCAPED'}
           </span>
-          <h2 className="oz-modal__title">Level Complete</h2>
+          <h2 className="oz-modal__title">{hasNextLevel ? 'Level Complete' : 'Victory!'}</h2>
           <p className="oz-modal__subtitle">
-            <strong>{level.name}</strong> secured. Pressure stabilized.
+            {hasNextLevel ? (
+              <>
+                <strong>{level.name}</strong> secured. Pressure stabilized.
+              </>
+            ) : (
+              <>
+                You survived the <strong>Reactor Core</strong> meltdown and escaped Station G0154 aboard the evacuation shuttle!
+              </>
+            )}
           </p>
 
           <div className="oz-modal__stats">

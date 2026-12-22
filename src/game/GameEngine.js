@@ -190,14 +190,39 @@ export class GameEngine {
       activated: false,
     };
 
-    // Room labels & emergency light beacons (Levels 1-4)
+    // Room labels & emergency light beacons (Levels 1-5)
     this.isLevel2 = this.level.id === 'sector-02';
     this.isLevel3 = this.level.id === 'sector-03';
     this.isLevel4 = this.level.id === 'sector-04';
-    this.levelDrainMult = this.isLevel4 ? 1.75 : this.isLevel3 ? 1.5 : this.isLevel2 ? 1.25 : 1.0;
-    this.batteryDrainRate = this.isLevel4 ? 1.85 : this.isLevel3 ? 1.7 : this.isLevel2 ? 1.45 : 0.65;
+    this.isLevel5 = this.level.id === 'sector-05';
+    this.levelDrainMult = this.isLevel5
+      ? 2.0
+      : this.isLevel4
+        ? 1.75
+        : this.isLevel3
+          ? 1.5
+          : this.isLevel2
+            ? 1.25
+            : 1.0;
+    this.batteryDrainRate = this.isLevel5
+      ? 2.0
+      : this.isLevel4
+        ? 1.85
+        : this.isLevel3
+          ? 1.7
+          : this.isLevel2
+            ? 1.45
+            : 0.65;
 
-    this.roomLabels = this.isLevel4
+    this.roomLabels = this.isLevel5
+      ? [
+          { text: 'CORE ENTRY', x: 135, y: 200 },
+          { text: 'COOLING RING', x: 380, y: 80 },
+          { text: 'SHUTTLE BAY', x: 380, y: 560 },
+          { text: 'REACTOR CORE', x: 520, y: 315 },
+          { text: 'EVAC SHUTTLE', x: 885, y: 315 },
+        ]
+      : this.isLevel4
       ? [
           { text: 'SECURITY ENTRY', x: 135, y: 200 },
           { text: 'SURVEILLANCE', x: 380, y: 80 },
@@ -228,7 +253,16 @@ export class GameEngine {
               { text: 'CENTRAL HALL', x: 520, y: 315 },
               { text: 'AIRLOCK', x: 885, y: 315 },
             ];
-    this.emergencyLights = this.isLevel4
+    this.emergencyLights = this.isLevel5
+      ? [
+          { x: 160, y: 60, color: '#ef4444' },
+          { x: 385, y: 205, color: '#ef4444' },
+          { x: 560, y: 60, color: '#ef4444' },
+          { x: 645, y: 560, color: '#ef4444' },
+          { x: 920, y: 120, color: '#ef4444' },
+          { x: 920, y: 520, color: '#ef4444' },
+        ]
+      : this.isLevel4
       ? [
           { x: 160, y: 60, color: '#ef4444' },
           { x: 385, y: 205, color: '#ef4444' },
@@ -894,13 +928,15 @@ export class GameEngine {
     ctx.scale(scale, scale);
 
     // Facility floor (theme by sector)
-    ctx.fillStyle = this.isLevel4
-      ? '#0b0912'
-      : this.isLevel3
-        ? '#05101e'
-        : this.isLevel2
-          ? '#06090f'
-          : '#0a111e';
+    ctx.fillStyle = this.isLevel5
+      ? '#120709'
+      : this.isLevel4
+        ? '#0b0912'
+        : this.isLevel3
+          ? '#05101e'
+          : this.isLevel2
+            ? '#06090f'
+            : '#0a111e';
     ctx.fillRect(0, 0, this.worldWidth, this.worldHeight);
 
     // Floor grid

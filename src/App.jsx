@@ -154,6 +154,7 @@ export function App() {
             onToggleInventory={handleToggleInventory}
             onHudUpdate={setHudData}
             onGameOver={handleGameOver}
+            onLevelComplete={handleLevelComplete}
           />
           <HUD
             levelId={activeLevelId}

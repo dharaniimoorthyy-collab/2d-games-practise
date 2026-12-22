@@ -22,6 +22,7 @@ export class GameEngine {
     this.onToggleInventory = callbacks.onToggleInventory || (() => {});
     this.onHudUpdate = callbacks.onHudUpdate || (() => {});
     this.onGameOver = callbacks.onGameOver || (() => {});
+    this.onLevelComplete = callbacks.onLevelComplete || (() => {});
 
     this.level = getLevelById(callbacks.levelId || 'sector-01');
     this.difficulty = callbacks.difficulty || 'NORMAL';
@@ -138,7 +139,29 @@ export class GameEngine {
       },
     ];
 
-    // Oxygen Refill Stations & other interactive props
+    // Locked/Interactive Doors (blocks passage while locked)
+    this.doors = [
+      {
+        id: 'door-1',
+        x: 720,
+        y: 340,
+        w: 36,
+        h: 110,
+        locked: true,
+        label: 'Bulkhead Door',
+      },
+    ];
+
+    // Puzzle state tracker
+    this.puzzle = {
+      fuseInstalled: false,
+      switch1On: false,
+      switch2On: false,
+      doorUnlocked: false,
+      terminalActive: false,
+    };
+
+    // Oxygen Refill Stations & Puzzle Interactive Props
     this.interactables = [
       {
         id: 'o2-station-1',
@@ -161,15 +184,59 @@ export class GameEngine {
         color: '#38bdf8',
       },
       {
+        id: 'reader-1',
+        type: 'reader',
+        x: 690,
+        y: 395,
+        radius: 48,
+        key: 'E',
+        label: 'Swipe Keycard (Unlock Door)',
+        color: '#a78bfa',
+        active: false,
+      },
+      {
+        id: 'panel-1',
+        type: 'power_panel',
+        x: 560,
+        y: 140,
+        radius: 50,
+        key: 'E',
+        label: 'Install Repair Fuse',
+        color: '#fb923c',
+        active: false,
+      },
+      {
+        id: 'switch-1',
+        type: 'switch',
+        x: 320,
+        y: 530,
+        radius: 44,
+        key: 'E',
+        label: 'Toggle Switch A',
+        color: '#f59e0b',
+        active: false,
+      },
+      {
+        id: 'switch-2',
+        type: 'switch',
+        x: 590,
+        y: 540,
+        radius: 44,
+        key: 'E',
+        label: 'Toggle Switch B',
+        color: '#f59e0b',
+        active: false,
+      },
+      {
         id: 'terminal',
         type: 'terminal',
         x: 645,
         y: 295,
         radius: 52,
         key: 'E',
-        label: 'Activate Power Relay',
-        color: '#f59e0b',
-        used: false,
+        label: 'Activate Access Terminal',
+        color: '#22d3ee',
+        active: false,
       },
       {
         id: 'airlock',
@@ -178,9 +245,9 @@ export class GameEngine {
         y: 310,
         radius: 58,
         key: 'E',
-        label: 'Open Sector Airlock',
+        label: 'Enter Exit Airlock',
         color: '#22d3ee',
-        used: false,
+        active: false,
       },
     ];
 
@@ -260,15 +327,7 @@ export class GameEngine {
         return;
       }
       if (this.nearbyInteractable) {
-        const item = this.nearbyInteractable;
-        if (item.type === 'refill') {
-          this.restoreOxygen(100);
-          this.showFeedback('O₂ RESTORED 100%', '#38bdf8');
-        } else {
-          item.used = true;
-          this.showFeedback(`✓ ${item.label}`, '#22c55e');
-        }
-        this.pushHudUpdate();
+        this.handleInteract(this.nearbyInteractable);
       }
     }
   }
@@ -320,6 +379,83 @@ export class GameEngine {
     entry.quantity -= 1;
     if (entry.quantity <= 0) {
       this.inventory = this.inventory.filter((e) => e.id !== itemId);
+    }
+    this.pushHudUpdate();
+  }
+
+  hasItem(itemId) {
+    return this.inventory.some((e) => e.id === itemId && e.quantity > 0);
+  }
+
+  consumeKeyItem(itemId) {
+    const entry = this.inventory.find((e) => e.id === itemId);
+    if (!entry) return;
+    entry.quantity -= 1;
+    if (entry.quantity <= 0) {
+      this.inventory = this.inventory.filter((e) => e.id !== itemId);
+    }
+  }
+
+  handleInteract(item) {
+    if (item.type === 'refill') {
+      this.restoreOxygen(100);
+      this.showFeedback('O₂ RESTORED 100%', '#38bdf8');
+    } else if (item.type === 'reader') {
+      if (item.active) {
+        this.showFeedback('DOOR ALREADY UNLOCKED', '#22c55e');
+      } else if (this.hasItem('keycard')) {
+        this.consumeKeyItem('keycard');
+        item.active = true;
+        this.puzzle.doorUnlocked = true;
+        const door = this.doors.find((d) => d.id === 'door-1');
+        if (door) door.locked = false;
+        this.showFeedback('ACCESS GRANTED — DOOR OPEN', '#22c55e');
+      } else {
+        this.showFeedback('NEED SECURITY KEYCARD', '#ef4444');
+      }
+    } else if (item.type === 'power_panel') {
+      if (item.active) {
+        this.showFeedback('POWER PANEL ACTIVE', '#22c55e');
+      } else if (this.hasItem('fuse')) {
+        this.consumeKeyItem('fuse');
+        item.active = true;
+        this.puzzle.fuseInstalled = true;
+        this.showFeedback('FUSE INSTALLED — POWER ONLINE', '#38bdf8');
+      } else {
+        this.showFeedback('NEED REPAIR FUSE', '#f59e0b');
+      }
+    } else if (item.type === 'switch') {
+      item.active = !item.active;
+      if (item.id === 'switch-1') this.puzzle.switch1On = item.active;
+      if (item.id === 'switch-2') this.puzzle.switch2On = item.active;
+      this.showFeedback(
+        `${item.id === 'switch-1' ? 'SWITCH A' : 'SWITCH B'} ${item.active ? 'ON' : 'OFF'}`,
+        item.active ? '#22c55e' : '#f59e0b'
+      );
+    } else if (item.type === 'terminal') {
+      if (item.active) {
+        this.showFeedback('AIRLOCK ALREADY UNSEALED', '#22c55e');
+      } else if (!this.puzzle.fuseInstalled) {
+        this.showFeedback('RESTORE POWER PANEL FIRST', '#f59e0b');
+      } else if (!this.puzzle.switch1On || !this.puzzle.switch2On) {
+        this.showFeedback('ENABLE SWITCH A & B', '#f59e0b');
+      } else if (!this.hasItem('access_code')) {
+        this.showFeedback('NEED ACCESS CODE CHIP', '#ef4444');
+      } else {
+        this.consumeKeyItem('access_code');
+        item.active = true;
+        this.puzzle.terminalActive = true;
+        const airlock = this.interactables.find((i) => i.id === 'airlock');
+        if (airlock) airlock.active = true;
+        this.showFeedback('TERMINAL OK — AIRLOCK READY!', '#22c55e');
+      }
+    } else if (item.type === 'airlock') {
+      if (this.puzzle.terminalActive) {
+        this.isGameOver = true;
+        this.onLevelComplete();
+      } else {
+        this.showFeedback('ACTIVATE TERMINAL FIRST', '#ef4444');
+      }
     }
     this.pushHudUpdate();
   }
@@ -581,7 +717,9 @@ export class GameEngine {
 
   resolveCollisions() {
     const p = this.player;
-    for (const rect of this.obstacles) {
+    const lockedDoors = this.doors.filter((d) => d.locked);
+    const solids = [...this.obstacles, ...lockedDoors];
+    for (const rect of solids) {
       const closestX = Math.max(rect.x, Math.min(p.x, rect.x + rect.w));
       const closestY = Math.max(rect.y, Math.min(p.y, rect.y + rect.h));
       const dx = p.x - closestX;
@@ -687,26 +825,36 @@ export class GameEngine {
       ctx.restore();
     }
 
-    // Refill Stations & Interactive Props
+    // Refill Stations & Puzzle Interactive Props
     for (const item of this.interactables) {
       const isNear = this.nearbyInteractable?.id === item.id;
+      const isActive = Boolean(item.active);
+      const stroke = isActive ? '#22c55e' : item.type === 'airlock' ? '#ef4444' : item.color;
+      const statusText =
+        item.type === 'refill'
+          ? 'O₂+'
+          : item.type === 'reader'
+            ? isActive ? 'OK' : 'KEY'
+            : item.type === 'power_panel'
+              ? isActive ? 'PWR' : 'FUSE'
+              : item.type === 'switch'
+                ? isActive ? 'ON' : 'OFF'
+                : item.type === 'terminal'
+                  ? isActive ? 'ON' : 'TERM'
+                  : isActive ? 'EXIT' : 'SEAL';
+
       ctx.save();
       ctx.beginPath();
       ctx.arc(item.x, item.y, isNear ? 22 : 17, 0, Math.PI * 2);
-      ctx.fillStyle =
-        item.type === 'refill'
-          ? 'rgba(6, 182, 212, 0.22)'
-          : item.used
-            ? 'rgba(34, 197, 94, 0.25)'
-            : 'rgba(56, 189, 248, 0.14)';
+      ctx.fillStyle = isActive ? 'rgba(34, 197, 94, 0.24)' : 'rgba(15, 23, 42, 0.72)';
       ctx.fill();
-      ctx.lineWidth = isNear ? 2.5 : 1.5;
-      ctx.strokeStyle = item.used ? '#22c55e' : item.color;
+      ctx.lineWidth = isNear ? 2.5 : 1.8;
+      ctx.strokeStyle = stroke;
       ctx.stroke();
       ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 9px Consolas, monospace';
+      ctx.font = 'bold 8px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(item.type === 'refill' ? 'O₂+' : item.used ? 'OK' : item.key, item.x, item.y + 3);
+      ctx.fillText(statusText, item.x, item.y + 3);
       ctx.restore();
     }
 
@@ -726,6 +874,34 @@ export class GameEngine {
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
       ctx.lineWidth = 1.5;
       ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+    }
+
+    // Locked / Unlocked Bulkhead Doors
+    for (const door of this.doors) {
+      ctx.save();
+      if (door.locked) {
+        ctx.fillStyle = '#2d1219';
+        ctx.fillRect(door.x, door.y, door.w, door.h);
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(door.x, door.y, door.w, door.h);
+        ctx.fillStyle = '#f87171';
+        ctx.font = 'bold 8px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('LOCK', door.x + door.w / 2, door.y + door.h / 2 + 3);
+      } else {
+        ctx.fillStyle = 'rgba(34, 197, 94, 0.1)';
+        ctx.strokeStyle = 'rgba(34, 197, 94, 0.55)';
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(door.x, door.y, door.w, door.h);
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#4ade80';
+        ctx.font = 'bold 8px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('OPEN', door.x + door.w / 2, door.y + door.h / 2 + 3);
+      }
+      ctx.restore();
     }
 
     // Patrolling Enemies (Drones)

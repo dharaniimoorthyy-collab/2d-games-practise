@@ -11,6 +11,7 @@ export const GameCanvas = forwardRef(function GameCanvas(
     onToggleInventory,
     onHudUpdate,
     onGameOver,
+    onLevelComplete,
   },
   ref
 ) {
@@ -34,6 +35,7 @@ export const GameCanvas = forwardRef(function GameCanvas(
       onToggleInventory,
       onHudUpdate,
       onGameOver,
+      onLevelComplete,
     });
     engine.init();
     engineRef.current = engine;

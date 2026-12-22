@@ -17,6 +17,8 @@ function getToneClass(value) {
 
 export function HUD({
   levelId = 'sector-01',
+  objectiveText,
+  minimapPlayer,
   oxygen = INITIAL_VITALS.oxygen,
   oxygenSeconds,
   health = INITIAL_VITALS.health,
@@ -29,6 +31,8 @@ export function HUD({
   onExitToMenu,
 }) {
   const level = getLevelById(levelId);
+  const displayObjective = objectiveText || level.objective;
+  const playerPos = minimapPlayer || level.minimap.player;
   const displaySeconds = oxygenSeconds ?? level.oxygenSeconds;
   const o2Tone = getToneClass(oxygen);
   const healthTone = getToneClass(health);
@@ -96,7 +100,7 @@ export function HUD({
           <h2 className="oz-hud__level-name">{level.name}</h2>
           <p className="oz-hud__objective">
             <span className="oz-hud__objective-dot" />
-            {level.objective}
+            {displayObjective}
           </p>
         </div>
 
@@ -123,8 +127,8 @@ export function HUD({
               <div
                 className="oz-minimap__player"
                 style={{
-                  left: `${level.minimap.player.x}%`,
-                  top: `${level.minimap.player.y}%`,
+                  left: `${playerPos.x}%`,
+                  top: `${playerPos.y}%`,
                 }}
                 title="Player Position"
               />

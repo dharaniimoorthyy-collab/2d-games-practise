@@ -1,17 +1,27 @@
-import { useEffect, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { GameEngine } from '../game/GameEngine';
 import './GameCanvas.css';
 
-export function GameCanvas({
-  levelId,
-  difficulty,
-  isPaused,
-  onPauseToggle,
-  onHudUpdate,
-  onGameOver,
-}) {
+export const GameCanvas = forwardRef(function GameCanvas(
+  {
+    levelId,
+    difficulty,
+    isPaused,
+    onPauseToggle,
+    onToggleInventory,
+    onHudUpdate,
+    onGameOver,
+  },
+  ref
+) {
   const canvasRef = useRef(null);
   const engineRef = useRef(null);
+
+  useImperativeHandle(ref, () => ({
+    useItem: (itemId) => {
+      engineRef.current?.useInventoryItem(itemId);
+    },
+  }));
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -21,6 +31,7 @@ export function GameCanvas({
       levelId,
       difficulty,
       onPauseToggle,
+      onToggleInventory,
       onHudUpdate,
       onGameOver,
     });
@@ -42,4 +53,4 @@ export function GameCanvas({
   }, [isPaused]);
 
   return <canvas ref={canvasRef} className="oz-game-canvas" />;
-}
+});

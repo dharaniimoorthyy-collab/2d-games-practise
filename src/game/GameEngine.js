@@ -1,4 +1,5 @@
 import { CANVAS_CONFIG, getLevelById } from './constants';
+import { getItemDef } from './items';
 import { GameLoop } from './GameLoop';
 import { InputHandler } from './InputHandler';
 
@@ -18,6 +19,7 @@ export class GameEngine {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.onPauseToggle = callbacks.onPauseToggle || (() => {});
+    this.onToggleInventory = callbacks.onToggleInventory || (() => {});
     this.onHudUpdate = callbacks.onHudUpdate || (() => {});
     this.onGameOver = callbacks.onGameOver || (() => {});
 
@@ -182,20 +184,23 @@ export class GameEngine {
       },
     ];
 
-    // Collectible Oxygen Tanks
-    this.tanks = [
-      { id: 'tank-1', x: 150, y: 135, radius: 14, restore: 25, collected: false },
-      { id: 'tank-2', x: 375, y: 465, radius: 14, restore: 25, collected: false },
-      { id: 'tank-3', x: 855, y: 410, radius: 14, restore: 25, collected: false },
+    // Collectible world items (all 7 item types)
+    this.worldItems = [
+      { uid: 'item-o2-1', itemId: 'oxygen_tank', x: 150, y: 135, radius: 18, collected: false },
+      { uid: 'item-med-1', itemId: 'medkit', x: 150, y: 485, radius: 18, collected: false },
+      { uid: 'item-bat-1', itemId: 'battery', x: 375, y: 465, radius: 18, collected: false },
+      { uid: 'item-key-1', itemId: 'keycard', x: 385, y: 215, radius: 18, collected: false },
+      { uid: 'item-fuse-1', itemId: 'fuse', x: 645, y: 195, radius: 18, collected: false },
+      { uid: 'item-code-1', itemId: 'access_code', x: 855, y: 410, radius: 18, collected: false },
+      { uid: 'item-log-1', itemId: 'collectible', x: 880, y: 120, radius: 18, collected: false },
     ];
 
-    // Collectible Health Medkits (separate from oxygen)
-    this.medkits = [
-      { id: 'med-1', x: 150, y: 485, radius: 14, heal: 30, collected: false },
-      { id: 'med-2', x: 645, y: 195, radius: 14, heal: 30, collected: false },
-    ];
+    // Stored inventory for the current level run
+    this.inventory = [];
+    this.pickupRings = [];
 
     this.nearbyInteractable = null;
+    this.nearbyItem = null;
     this.lastHudPush = 0;
   }
 
@@ -234,6 +239,11 @@ export class GameEngine {
       return;
     }
 
+    if (event.code === 'KeyI') {
+      this.onToggleInventory();
+      return;
+    }
+
     if (this.isPaused || this.isGameOver) return;
 
     if (event.code === 'KeyF') {
@@ -244,17 +254,74 @@ export class GameEngine {
       );
     }
 
-    if (event.code === 'KeyE' && this.nearbyInteractable) {
-      const item = this.nearbyInteractable;
-      if (item.type === 'refill') {
-        this.restoreOxygen(100);
-        this.showFeedback('O₂ RESTORED 100%', '#38bdf8');
-      } else {
-        item.used = true;
-        this.showFeedback(`✓ ${item.label}`, '#22c55e');
+    if (event.code === 'KeyE') {
+      if (this.nearbyItem) {
+        this.collectWorldItem(this.nearbyItem);
+        return;
       }
-      this.pushHudUpdate();
+      if (this.nearbyInteractable) {
+        const item = this.nearbyInteractable;
+        if (item.type === 'refill') {
+          this.restoreOxygen(100);
+          this.showFeedback('O₂ RESTORED 100%', '#38bdf8');
+        } else {
+          item.used = true;
+          this.showFeedback(`✓ ${item.label}`, '#22c55e');
+        }
+        this.pushHudUpdate();
+      }
     }
+  }
+
+  collectWorldItem(worldItem) {
+    worldItem.collected = true;
+    const def = getItemDef(worldItem.itemId);
+    const existing = this.inventory.find((entry) => entry.id === worldItem.itemId);
+    if (existing) {
+      existing.quantity += 1;
+    } else {
+      this.inventory.push({ id: worldItem.itemId, quantity: 1 });
+    }
+
+    // Pickup ring animation
+    this.pickupRings.push({
+      x: worldItem.x,
+      y: worldItem.y,
+      r: 12,
+      maxR: 48,
+      color: def?.color || '#38bdf8',
+      life: 0.45,
+      maxLife: 0.45,
+    });
+
+    this.showFeedback(`+1 ${def?.name || 'ITEM'}`, def?.color || '#38bdf8');
+    this.nearbyItem = null;
+    this.pushHudUpdate();
+  }
+
+  useInventoryItem(itemId) {
+    const entry = this.inventory.find((e) => e.id === itemId);
+    if (!entry || entry.quantity <= 0) return;
+
+    if (itemId === 'oxygen_tank') {
+      this.restoreOxygen(25);
+      this.showFeedback('+25% O₂ RESTORED', '#38bdf8');
+    } else if (itemId === 'medkit') {
+      if (this.player.health >= this.player.maxHealth) return;
+      this.player.health = Math.min(this.player.maxHealth, this.player.health + 30);
+      this.showFeedback('+30 HP RESTORED', '#22c55e');
+    } else if (itemId === 'battery') {
+      this.player.battery = Math.min(100, this.player.battery + 40);
+      this.showFeedback('+40% BATTERY', '#f59e0b');
+    } else {
+      return;
+    }
+
+    entry.quantity -= 1;
+    if (entry.quantity <= 0) {
+      this.inventory = this.inventory.filter((e) => e.id !== itemId);
+    }
+    this.pushHudUpdate();
   }
 
   restoreOxygen(percent) {
@@ -306,14 +373,22 @@ export class GameEngine {
   }
 
   pushHudUpdate() {
+    const prompt = this.nearbyItem
+      ? {
+          key: 'E',
+          label: `Pick up ${getItemDef(this.nearbyItem.itemId)?.name || 'Item'}`,
+        }
+      : this.nearbyInteractable
+        ? { key: this.nearbyInteractable.key, label: this.nearbyInteractable.label }
+        : null;
+
     this.onHudUpdate({
       oxygen: this.oxygen,
       oxygenSeconds: this.oxygenSeconds,
       health: this.player.health,
       battery: this.player.battery,
-      interactionPrompt: this.nearbyInteractable
-        ? { key: this.nearbyInteractable.key, label: this.nearbyInteractable.label }
-        : null,
+      inventory: this.inventory.map((e) => ({ ...e })),
+      interactionPrompt: prompt,
     });
   }
 
@@ -448,28 +523,22 @@ export class GameEngine {
       }
     }
 
-    // Collectible Oxygen Tank pickups
-    for (const tank of this.tanks) {
-      if (tank.collected) continue;
-      if (Math.hypot(p.x - tank.x, p.y - tank.y) <= p.radius + tank.radius + 4) {
-        tank.collected = true;
-        this.restoreOxygen(tank.restore);
-        this.showFeedback(`+${tank.restore}% O₂ TANK`, '#38bdf8');
-        this.pushHudUpdate();
+    // Detect nearest world item for pickup prompt
+    this.nearbyItem = null;
+    for (const item of this.worldItems) {
+      if (item.collected) continue;
+      if (Math.hypot(p.x - item.x, p.y - item.y) <= p.radius + item.radius + 16) {
+        this.nearbyItem = item;
+        break;
       }
     }
 
-    // Collectible Medkit pickups (health recovery)
-    for (const med of this.medkits) {
-      if (med.collected) continue;
-      if (Math.hypot(p.x - med.x, p.y - med.y) <= p.radius + med.radius + 4) {
-        if (p.health < p.maxHealth) {
-          med.collected = true;
-          p.health = Math.min(p.maxHealth, p.health + med.heal);
-          this.showFeedback(`+${med.heal} HP MEDKIT`, '#22c55e');
-          this.pushHudUpdate();
-        }
-      }
+    // Update pickup ring animations
+    for (let i = this.pickupRings.length - 1; i >= 0; i -= 1) {
+      const ring = this.pickupRings[i];
+      ring.life -= dt;
+      ring.r = ring.maxR * (1 - ring.life / ring.maxLife) + 10;
+      if (ring.life <= 0) this.pickupRings.splice(i, 1);
     }
 
     // Flashlight battery drain
@@ -583,44 +652,38 @@ export class GameEngine {
       ctx.restore();
     }
 
-    // Collectible Oxygen Tanks
-    for (const tank of this.tanks) {
-      if (tank.collected) continue;
+    // World Collectible Items with bob & glow
+    const itemBob = Math.sin(this.warningPulse * 1.4) * 2.5;
+    for (const item of this.worldItems) {
+      if (item.collected) continue;
+      const def = getItemDef(item.itemId);
+      const isNear = this.nearbyItem?.uid === item.uid;
       ctx.save();
-      ctx.translate(tank.x, tank.y);
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+      ctx.translate(item.x, item.y + itemBob);
       ctx.beginPath();
-      ctx.arc(0, 0, tank.radius + 5, 0, Math.PI * 2);
+      ctx.arc(0, 0, isNear ? 20 : 15, 0, Math.PI * 2);
+      ctx.fillStyle = `${def.color}28`;
       ctx.fill();
-      ctx.fillStyle = '#0284c7';
-      ctx.strokeStyle = '#7dd3fc';
-      ctx.lineWidth = 1.5;
-      ctx.fillRect(-7, -11, 14, 22);
-      ctx.strokeRect(-7, -11, 14, 22);
+      ctx.lineWidth = isNear ? 2.5 : 1.5;
+      ctx.strokeStyle = def.color;
+      ctx.stroke();
       ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 8px Consolas, monospace';
+      ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('O₂', 0, 3);
+      ctx.fillText(def.icon, 0, 4);
       ctx.restore();
     }
 
-    // Collectible Medkits
-    for (const med of this.medkits) {
-      if (med.collected) continue;
+    // Expanding Pickup Rings
+    for (const ring of this.pickupRings) {
+      const alpha = Math.max(0, ring.life / ring.maxLife);
       ctx.save();
-      ctx.translate(med.x, med.y);
-      ctx.fillStyle = 'rgba(34, 197, 94, 0.16)';
+      ctx.globalAlpha = alpha;
       ctx.beginPath();
-      ctx.arc(0, 0, med.radius + 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#f8fafc';
-      ctx.strokeStyle = '#22c55e';
-      ctx.lineWidth = 2;
-      ctx.fillRect(-10, -9, 20, 18);
-      ctx.strokeRect(-10, -9, 20, 18);
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(-2.5, -5.5, 5, 11);
-      ctx.fillRect(-5.5, -2.5, 11, 5);
+      ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
       ctx.restore();
     }
 

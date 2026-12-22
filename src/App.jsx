@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { GameCanvas } from './components/GameCanvas';
 import { HUD } from './components/HUD';
+import { InventoryPanel } from './components/InventoryPanel';
 import { MainMenu } from './components/MainMenu';
 import { GameOverlays } from './components/overlays/GameOverlays';
 import { DEFAULT_SETTINGS, GAME_STATES, getLevelById, INITIAL_VITALS, LEVELS } from './game/constants';
@@ -21,17 +22,20 @@ function loadUnlockedLevels() {
 }
 
 export function App() {
+  const canvasRef = useRef(null);
   const [gameState, setGameState] = useState(GAME_STATES.MENU);
   const [activeLevelId, setActiveLevelId] = useState('sector-01');
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [unlockedLevels, setUnlockedLevels] = useState(loadUnlockedLevels);
   const [gameOverReason, setGameOverReason] = useState('O₂ DEPLETED');
+  const [isInventoryOpen, setIsInventoryOpen] = useState(false);
   const [runKey, setRunKey] = useState(0);
   const [hudData, setHudData] = useState({
     oxygen: INITIAL_VITALS.oxygen,
     oxygenSeconds: INITIAL_VITALS.oxygenSeconds,
     health: INITIAL_VITALS.health,
     battery: INITIAL_VITALS.battery,
+    inventory: [],
     interactionPrompt: null,
   });
 
@@ -53,11 +57,13 @@ export function App() {
 
   const resetHud = (levelId = activeLevelId) => {
     const level = getLevelById(levelId);
+    setIsInventoryOpen(false);
     setHudData({
       oxygen: 100,
       oxygenSeconds: level.oxygenSeconds,
       health: 100,
       battery: INITIAL_VITALS.battery,
+      inventory: [],
       interactionPrompt: null,
     });
   };
@@ -69,12 +75,28 @@ export function App() {
     setGameState(GAME_STATES.PLAYING);
   };
 
-  const handleExitToMenu = () => setGameState(GAME_STATES.MENU);
+  const handleExitToMenu = () => {
+    setIsInventoryOpen(false);
+    setGameState(GAME_STATES.MENU);
+  };
 
   const handleTogglePause = () => {
-    setGameState((prev) =>
-      prev === GAME_STATES.PLAYING ? GAME_STATES.PAUSED : GAME_STATES.PLAYING
-    );
+    setIsInventoryOpen((open) => {
+      if (open) return false;
+      setGameState((prev) =>
+        prev === GAME_STATES.PLAYING ? GAME_STATES.PAUSED : GAME_STATES.PLAYING
+      );
+      return false;
+    });
+  };
+
+  const handleToggleInventory = () => {
+    setGameState((current) => {
+      if (current === GAME_STATES.PLAYING) {
+        setIsInventoryOpen((open) => !open);
+      }
+      return current;
+    });
   };
 
   const handleConfirmRestart = () => {
@@ -84,11 +106,13 @@ export function App() {
   };
 
   const handleGameOver = (reason = 'O₂ DEPLETED') => {
+    setIsInventoryOpen(false);
     setGameOverReason(reason);
     setGameState(GAME_STATES.GAME_OVER);
   };
 
   const handleLevelComplete = () => {
+    setIsInventoryOpen(false);
     unlockNextFor(activeLevelId);
     setGameState(GAME_STATES.LEVEL_COMPLETE);
   };
@@ -103,7 +127,11 @@ export function App() {
     setGameState(GAME_STATES.PLAYING);
   };
 
-  const isPaused = gameState !== GAME_STATES.PLAYING;
+  const inventoryCount = (hudData.inventory || []).reduce(
+    (sum, item) => sum + item.quantity,
+    0
+  );
+  const isPaused = gameState !== GAME_STATES.PLAYING || isInventoryOpen;
 
   return (
     <main className={`app-container ${settings.reducedMotion ? 'reduced-motion' : ''}`}>
@@ -117,11 +145,13 @@ export function App() {
       ) : (
         <>
           <GameCanvas
+            ref={canvasRef}
             key={runKey}
             levelId={activeLevelId}
             difficulty={settings.difficulty}
             isPaused={isPaused}
             onPauseToggle={handleTogglePause}
+            onToggleInventory={handleToggleInventory}
             onHudUpdate={setHudData}
             onGameOver={handleGameOver}
           />
@@ -131,11 +161,20 @@ export function App() {
             oxygenSeconds={hudData.oxygenSeconds}
             health={hudData.health}
             battery={hudData.battery}
+            inventoryCount={inventoryCount}
             interactionPrompt={hudData.interactionPrompt}
             isPaused={isPaused}
             onTogglePause={handleTogglePause}
+            onOpenInventory={handleToggleInventory}
             onExitToMenu={handleExitToMenu}
           />
+          {isInventoryOpen && (
+            <InventoryPanel
+              items={hudData.inventory || []}
+              onUseItem={(itemId) => canvasRef.current?.useItem(itemId)}
+              onClose={() => setIsInventoryOpen(false)}
+            />
+          )}
           <GameOverlays
             gameState={gameState}
             levelId={activeLevelId}

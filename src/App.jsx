@@ -5,11 +5,43 @@ import { MainMenu } from './components/MainMenu';
 import { GameOverlays } from './components/overlays/GameOverlays';
 import { DEFAULT_SETTINGS, GAME_STATES, getLevelById, LEVELS } from './game/constants';
 
+const STORAGE_KEY = 'oxygen-zero-unlocked-levels';
+
+function loadUnlockedLevels() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {
+    // Ignore storage errors and default to level 1 unlocked
+  }
+  return ['sector-01'];
+}
+
 export function App() {
   const [gameState, setGameState] = useState(GAME_STATES.MENU);
   const [activeLevelId, setActiveLevelId] = useState('sector-01');
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [unlockedLevels, setUnlockedLevels] = useState(loadUnlockedLevels);
   const [runKey, setRunKey] = useState(0);
+
+  const unlockNextFor = (levelId) => {
+    const current = getLevelById(levelId);
+    const next = LEVELS[current.number];
+    if (!next) return;
+    setUnlockedLevels((prev) => {
+      if (prev.includes(next.id)) return prev;
+      const updated = [...prev, next.id];
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      } catch {
+        // Ignore storage errors
+      }
+      return updated;
+    });
+  };
 
   const handleStart = (levelId = activeLevelId) => {
     setActiveLevelId(levelId);
@@ -30,9 +62,15 @@ export function App() {
     setGameState(GAME_STATES.PLAYING);
   };
 
+  const handleLevelComplete = () => {
+    unlockNextFor(activeLevelId);
+    setGameState(GAME_STATES.LEVEL_COMPLETE);
+  };
+
   const handleNextLevel = () => {
     const current = getLevelById(activeLevelId);
     const next = LEVELS[current.number] || LEVELS[0];
+    unlockNextFor(activeLevelId);
     setActiveLevelId(next.id);
     setRunKey((prev) => prev + 1);
     setGameState(GAME_STATES.PLAYING);
@@ -47,6 +85,7 @@ export function App() {
           onStart={handleStart}
           settings={settings}
           onUpdateSettings={setSettings}
+          unlockedLevels={unlockedLevels}
         />
       ) : (
         <>
@@ -71,7 +110,7 @@ export function App() {
             onNextLevel={handleNextLevel}
             onExitToMenu={handleExitToMenu}
             onPreviewGameOver={() => setGameState(GAME_STATES.GAME_OVER)}
-            onPreviewComplete={() => setGameState(GAME_STATES.LEVEL_COMPLETE)}
+            onPreviewComplete={handleLevelComplete}
           />
         </>
       )}

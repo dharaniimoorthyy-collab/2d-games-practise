@@ -507,3 +507,101 @@
     align-items: flex-start;
   }
 }
+
+/* Wide Level Selection & Cinematic Story Intro */
+.oz-subpanel--wide {
+  max-width: 1080px;
+}
+
+.oz-story-intro {
+  padding: 1rem 1.25rem;
+  background: linear-gradient(90deg, rgba(6, 182, 212, 0.14) 0%, rgba(15, 23, 42, 0.65) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-left: 3px solid var(--accent-cyan);
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.oz-story-intro__tag {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.18em;
+  color: var(--accent-cyan);
+}
+
+.oz-story-intro__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-cyan);
+  box-shadow: 0 0 8px var(--accent-cyan);
+  animation: oz-dot-pulse 1.8s ease-in-out infinite;
+}
+
+.oz-story-intro__text {
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: rgba(226, 232, 240, 0.9);
+}
+
+.oz-story-intro__accent {
+  color: var(--accent-warning);
+  font-weight: 600;
+}
+
+.oz-level-grid--five {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.oz-level-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.oz-level-thumb {
+  position: relative;
+  width: 100%;
+  height: 98px;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.18);
+  overflow: hidden;
+}
+
+.oz-level-thumb__svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.oz-level-thumb__lock {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  color: rgba(226, 232, 240, 0.85);
+}
+
+.oz-level-card__body {
+  padding: 0.95rem 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.oz-level-card__badge--standard { color: var(--accent-cyan); }
+.oz-level-card__badge--elevated { color: #38bdf8; }
+.oz-level-card__badge--severe { color: var(--accent-warning); }
+.oz-level-card__badge--extreme { color: #fb923c; }
+.oz-level-card__badge--critical { color: var(--accent-danger); }
+
+.oz-level-card--locked {
+  filter: grayscale(0.55);
+}

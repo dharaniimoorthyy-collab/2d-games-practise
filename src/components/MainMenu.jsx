@@ -21,7 +21,12 @@ const DEFAULT_SETTINGS = {
   showScanlines: true,
 };
 
-export function MainMenu({ onStart, settings: externalSettings, onUpdateSettings }) {
+export function MainMenu({
+  onStart,
+  settings: externalSettings,
+  onUpdateSettings,
+  unlockedLevels = ['sector-01'],
+}) {
   const [view, setView] = useState(MENU_VIEWS.HOME);
   const [selectedLevel, setSelectedLevel] = useState('sector-01');
   const [localSettings, setLocalSettings] = useState(DEFAULT_SETTINGS);
@@ -123,6 +128,7 @@ export function MainMenu({ onStart, settings: externalSettings, onUpdateSettings
         {view === MENU_VIEWS.LEVELS && (
           <LevelSelect
             selectedLevel={selectedLevel}
+            unlockedLevels={unlockedLevels}
             onSelectLevel={setSelectedLevel}
             onLaunch={handleLaunch}
             onBack={goHome}

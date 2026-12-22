@@ -96,6 +96,49 @@ export class GameEngine {
       { x: 840, y: 220, w: 72, h: 56 },
     ];
 
+    // Subtle room labels (corridors & medical rooms)
+    ctx.save();
+    ctx.font = 'bold 12px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+    for (const lbl of this.roomLabels) {
+      ctx.fillText(lbl.text, lbl.x, lbl.y);
+    }
+    ctx.restore();
+
+    // Checkpoint pad
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(this.checkpoint.x, this.checkpoint.y, 26, 0, Math.PI * 2);
+    ctx.fillStyle = this.checkpoint.activated
+      ? 'rgba(34, 197, 94, 0.14)'
+      : 'rgba(56, 189, 248, 0.08)';
+    ctx.fill();
+    ctx.strokeStyle = this.checkpoint.activated ? '#22c55e' : 'rgba(56, 189, 248, 0.45)';
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = this.checkpoint.activated ? '#4ade80' : 'rgba(148, 163, 184, 0.75)';
+    ctx.font = 'bold 8px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(this.checkpoint.activated ? 'SAVED' : 'CHECKPT', this.checkpoint.x, this.checkpoint.y + 3);
+    ctx.restore();
+
+    // Emergency lights (pulsing beacons)
+    const lightPulse = 0.5 + 0.5 * Math.sin(this.warningPulse * 1.2);
+    for (const light of this.emergencyLights) {
+      const grad = ctx.createRadialGradient(light.x, light.y, 2, light.x, light.y, 58);
+      grad.addColorStop(0, light.color === '#ef4444'
+        ? `rgba(239, 68, 68, ${(0.28 * lightPulse + 0.1).toFixed(3)})`
+        : `rgba(56, 189, 248, ${(0.22 * lightPulse + 0.08).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(light.x, light.y, 58, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // Environmental Hazard Zones (toxic leak & electrical arc)
     this.hazards = [
       { id: 'hz-1', type: 'toxic', x: 315, y: 265, w: 110, h: 86, damage: 12 },
@@ -138,6 +181,35 @@ export class GameEngine {
         angle: 0,
       },
     ];
+
+    // Checkpoint (auto-saves when player walks over it)
+    this.checkpoint = {
+      x: 495,
+      y: 315,
+      radius: 40,
+      activated: false,
+    };
+
+    // Room labels & emergency light beacons for Abandoned Medical Wing
+    this.roomLabels = [
+      { text: 'TRIAGE', x: 135, y: 200 },
+      { text: 'WARD A', x: 380, y: 80 },
+      { text: 'PHARMACY', x: 380, y: 560 },
+      { text: 'CENTRAL HALL', x: 520, y: 315 },
+      { text: 'AIRLOCK', x: 885, y: 315 },
+    ];
+    this.emergencyLights = [
+      { x: 160, y: 60, color: '#38bdf8' },
+      { x: 385, y: 205, color: '#ef4444' },
+      { x: 560, y: 60, color: '#38bdf8' },
+      { x: 645, y: 560, color: '#ef4444' },
+      { x: 940, y: 120, color: '#38bdf8' },
+      { x: 940, y: 520, color: '#ef4444' },
+    ];
+
+    // Beginner-friendly guided objective tracker
+    this.tutorialMoved = false;
+    this.tutorialPickedO2 = false;
 
     // Locked/Interactive Doors (blocks passage while locked)
     this.doors = [
@@ -340,6 +412,10 @@ export class GameEngine {
       existing.quantity += 1;
     } else {
       this.inventory.push({ id: worldItem.itemId, quantity: 1 });
+    }
+
+    if (worldItem.itemId === 'oxygen_tank') {
+      this.tutorialPickedO2 = true;
     }
 
     // Pickup ring animation
@@ -659,6 +735,17 @@ export class GameEngine {
       }
     }
 
+    // Activate checkpoint on contact
+    if (
+      !this.checkpoint.activated &&
+      Math.hypot(p.x - this.checkpoint.x, p.y - this.checkpoint.y) <= this.checkpoint.radius
+    ) {
+      this.checkpoint.activated = true;
+      this.showFeedback('CHECKPOINT SAVED', '#22c55e');
+    }
+
+    if (p.isMoving) this.tutorialMoved = true;
+
     // Detect nearest world item for pickup prompt
     this.nearbyItem = null;
     for (const item of this.worldItems) {
@@ -768,6 +855,49 @@ export class GameEngine {
       ctx.lineTo(this.worldWidth, y);
     }
     ctx.stroke();
+
+    // Subtle room labels (corridors & medical rooms)
+    ctx.save();
+    ctx.font = 'bold 12px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+    for (const lbl of this.roomLabels) {
+      ctx.fillText(lbl.text, lbl.x, lbl.y);
+    }
+    ctx.restore();
+
+    // Checkpoint pad
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(this.checkpoint.x, this.checkpoint.y, 26, 0, Math.PI * 2);
+    ctx.fillStyle = this.checkpoint.activated
+      ? 'rgba(34, 197, 94, 0.14)'
+      : 'rgba(56, 189, 248, 0.08)';
+    ctx.fill();
+    ctx.strokeStyle = this.checkpoint.activated ? '#22c55e' : 'rgba(56, 189, 248, 0.45)';
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = this.checkpoint.activated ? '#4ade80' : 'rgba(148, 163, 184, 0.75)';
+    ctx.font = 'bold 8px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(this.checkpoint.activated ? 'SAVED' : 'CHECKPT', this.checkpoint.x, this.checkpoint.y + 3);
+    ctx.restore();
+
+    // Emergency lights (pulsing beacons)
+    const lightPulse = 0.5 + 0.5 * Math.sin(this.warningPulse * 1.2);
+    for (const light of this.emergencyLights) {
+      const grad = ctx.createRadialGradient(light.x, light.y, 2, light.x, light.y, 58);
+      grad.addColorStop(0, light.color === '#ef4444'
+        ? `rgba(239, 68, 68, ${(0.28 * lightPulse + 0.1).toFixed(3)})`
+        : `rgba(56, 189, 248, ${(0.22 * lightPulse + 0.08).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(light.x, light.y, 58, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Environmental Hazard Zones
     const hzPulse = 0.5 + 0.5 * Math.sin(this.warningPulse * 1.3);

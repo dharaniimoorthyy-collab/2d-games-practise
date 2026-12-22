@@ -1,0 +1,99 @@
+.oz-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background-color: #05080f;
+  pointer-events: none;
+}
+
+.oz-bg__radial {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 65% 55% at 50% 42%, rgba(6, 182, 212, 0.16) 0%, rgba(15, 23, 42, 0.35) 45%, #04070d 100%);
+}
+
+.oz-bg__facility {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.9;
+}
+
+.oz-bg__beam {
+  animation: oz-beam-pulse 6s ease-in-out infinite;
+}
+
+.oz-bg__beam--right {
+  animation-delay: -3s;
+}
+
+.oz-bg__beacon {
+  filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.9));
+  animation: oz-beacon-blink 3.4s ease-in-out infinite;
+}
+
+.oz-bg__beacon--delay {
+  animation-delay: -1.7s;
+}
+
+.oz-bg__fog {
+  position: absolute;
+  width: 140%;
+  height: 60%;
+  bottom: -15%;
+  left: -20%;
+  background: radial-gradient(ellipse at center, rgba(14, 116, 144, 0.18) 0%, transparent 65%);
+  filter: blur(42px);
+  animation: oz-fog-drift 18s ease-in-out infinite alternate;
+}
+
+.oz-bg__fog--two {
+  bottom: auto;
+  top: -20%;
+  background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.08) 0%, transparent 60%);
+  animation-duration: 24s;
+  animation-direction: alternate-reverse;
+}
+
+.oz-bg__particles {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.oz-bg__scanlines {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0) 0px,
+    rgba(255, 255, 255, 0) 2px,
+    rgba(0, 0, 0, 0.16) 3px
+  );
+  opacity: 0.35;
+}
+
+.oz-bg__vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, transparent 48%, rgba(2, 4, 8, 0.88) 100%);
+}
+
+@keyframes oz-beam-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.8; }
+}
+
+@keyframes oz-beacon-blink {
+  0%, 100% { opacity: 0.25; }
+  45%, 55% { opacity: 1; }
+}
+
+@keyframes oz-fog-drift {
+  0% { transform: translateX(-4%) translateY(0); }
+  100% { transform: translateX(4%) translateY(-6%); }
+}

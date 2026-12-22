@@ -1,0 +1,40 @@
+.oz-btn {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.65rem 1.4rem;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  border: 1px solid transparent;
+}
+
+.oz-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.oz-btn--primary {
+  background-color: rgba(56, 189, 248, 0.15);
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+}
+
+.oz-btn--primary:hover:not(:disabled) {
+  background-color: var(--accent-cyan);
+  color: var(--bg-space);
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.4);
+}
+
+.oz-btn--secondary {
+  background-color: rgba(148, 163, 184, 0.1);
+  border-color: rgba(148, 163, 184, 0.35);
+  color: var(--text-primary);
+}
+
+.oz-btn--secondary:hover:not(:disabled) {
+  background-color: rgba(148, 163, 184, 0.22);
+  border-color: var(--text-primary);
+}

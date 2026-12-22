@@ -1,0 +1,34 @@
+.oz-status-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 160px;
+}
+
+.oz-status-bar__header {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.oz-status-bar__value {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.oz-status-bar__track {
+  width: 100%;
+  height: 6px;
+  background-color: rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.oz-status-bar__fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.2s ease;
+}

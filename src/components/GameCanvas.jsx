@@ -2,7 +2,14 @@ import { useEffect, useRef } from 'react';
 import { GameEngine } from '../game/GameEngine';
 import './GameCanvas.css';
 
-export function GameCanvas({ isPaused, onPauseToggle, onHudUpdate }) {
+export function GameCanvas({
+  levelId,
+  difficulty,
+  isPaused,
+  onPauseToggle,
+  onHudUpdate,
+  onGameOver,
+}) {
   const canvasRef = useRef(null);
   const engineRef = useRef(null);
 
@@ -11,8 +18,11 @@ export function GameCanvas({ isPaused, onPauseToggle, onHudUpdate }) {
     if (!canvas) return;
 
     const engine = new GameEngine(canvas, {
+      levelId,
+      difficulty,
       onPauseToggle,
       onHudUpdate,
+      onGameOver,
     });
     engine.init();
     engineRef.current = engine;

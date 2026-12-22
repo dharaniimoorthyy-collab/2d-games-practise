@@ -27,6 +27,8 @@ export function App() {
   const [unlockedLevels, setUnlockedLevels] = useState(loadUnlockedLevels);
   const [runKey, setRunKey] = useState(0);
   const [hudData, setHudData] = useState({
+    oxygen: INITIAL_VITALS.oxygen,
+    oxygenSeconds: INITIAL_VITALS.oxygenSeconds,
     battery: INITIAL_VITALS.battery,
     interactionPrompt: null,
   });
@@ -47,8 +49,11 @@ export function App() {
     });
   };
 
-  const resetHud = () => {
+  const resetHud = (levelId = activeLevelId) => {
+    const level = getLevelById(levelId);
     setHudData({
+      oxygen: 100,
+      oxygenSeconds: level.oxygenSeconds,
       battery: INITIAL_VITALS.battery,
       interactionPrompt: null,
     });
@@ -57,7 +62,7 @@ export function App() {
   const handleStart = (levelId = activeLevelId) => {
     setActiveLevelId(levelId);
     setRunKey((prev) => prev + 1);
-    resetHud();
+    resetHud(levelId);
     setGameState(GAME_STATES.PLAYING);
   };
 
@@ -71,7 +76,7 @@ export function App() {
 
   const handleConfirmRestart = () => {
     setRunKey((prev) => prev + 1);
-    resetHud();
+    resetHud(activeLevelId);
     setGameState(GAME_STATES.PLAYING);
   };
 
@@ -86,7 +91,7 @@ export function App() {
     unlockNextFor(activeLevelId);
     setActiveLevelId(next.id);
     setRunKey((prev) => prev + 1);
-    resetHud();
+    resetHud(next.id);
     setGameState(GAME_STATES.PLAYING);
   };
 
@@ -105,12 +110,17 @@ export function App() {
         <>
           <GameCanvas
             key={runKey}
+            levelId={activeLevelId}
+            difficulty={settings.difficulty}
             isPaused={isPaused}
             onPauseToggle={handleTogglePause}
             onHudUpdate={setHudData}
+            onGameOver={() => setGameState(GAME_STATES.GAME_OVER)}
           />
           <HUD
             levelId={activeLevelId}
+            oxygen={hudData.oxygen}
+            oxygenSeconds={hudData.oxygenSeconds}
             battery={hudData.battery}
             interactionPrompt={hudData.interactionPrompt}
             isPaused={isPaused}

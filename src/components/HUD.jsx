@@ -10,8 +10,8 @@ function formatCountdown(totalSeconds) {
 }
 
 function getToneClass(value) {
-  if (value <= 25) return 'critical';
-  if (value <= 50) return 'warning';
+  if (value <= 10) return 'critical';
+  if (value <= 25) return 'warning';
   return 'normal';
 }
 
@@ -142,6 +142,18 @@ export function HUD({
           </button>
         </div>
       </div>
+
+      {/* Low / Critical Oxygen Warning Banner */}
+      {oxygen <= 25 && oxygen > 0 && (
+        <div
+          className={`oz-hud__alert ${oxygen <= 10 ? 'oz-hud__alert--critical' : 'oz-hud__alert--low'}`}
+          role="alert"
+        >
+          {oxygen <= 10
+            ? 'CRITICAL OXYGEN ALERT — FIND O₂ IMMEDIATELY'
+            : 'LOW OXYGEN WARNING — REFILL RECOMMENDED'}
+        </div>
+      )}
 
       {/* Bottom Row: Inventory Icon & Interaction Prompt */}
       <div className="oz-hud__bottom">

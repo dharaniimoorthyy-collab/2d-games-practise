@@ -1,10 +1,16 @@
-import { CANVAS_CONFIG } from './constants';
+import { CANVAS_CONFIG, getLevelById } from './constants';
 import { GameLoop } from './GameLoop';
 import { InputHandler } from './InputHandler';
 
+const DIFFICULTY_MULT = {
+  EASY: 0.8,
+  NORMAL: 1.0,
+  HARD: 1.35,
+};
+
 /**
  * Core game engine decoupled from React UI.
- * Handles player movement, sliding collision, flashlight, interactions, and rendering.
+ * Handles player movement, sliding collision, flashlight, oxygen survival, and interactions.
  */
 export class GameEngine {
   constructor(canvas, callbacks = {}) {
@@ -12,6 +18,12 @@ export class GameEngine {
     this.ctx = canvas.getContext('2d');
     this.onPauseToggle = callbacks.onPauseToggle || (() => {});
     this.onHudUpdate = callbacks.onHudUpdate || (() => {});
+    this.onGameOver = callbacks.onGameOver || (() => {});
+
+    this.level = getLevelById(callbacks.levelId || 'sector-01');
+    this.difficulty = callbacks.difficulty || 'NORMAL';
+    this.difficultyMult = DIFFICULTY_MULT[this.difficulty] || 1.0;
+
     this.input = new InputHandler();
     this.loop = new GameLoop(
       (dt) => this.update(dt),
@@ -19,12 +31,20 @@ export class GameEngine {
     );
 
     this.isPaused = false;
+    this.isGameOver = false;
     this.handleResize = this.handleResize.bind(this);
     this.handleKeyDown = this.handleKeyDown.bind(this);
 
-    // Virtual world dimensions (centered in viewport)
+    // Virtual world dimensions
     this.worldWidth = 1040;
     this.worldHeight = 620;
+
+    // Configurable oxygen survival state
+    this.oxygenMaxSeconds = this.level.oxygenSeconds || 180;
+    this.oxygenSeconds = this.oxygenMaxSeconds;
+    this.oxygen = 100;
+    this.sprintDrainMult = 1.85;
+    this.warningPulse = 0;
 
     // Player state
     this.player = {
@@ -45,22 +65,16 @@ export class GameEngine {
       battery: 100,
     };
 
-    // Subtle movement feedback particles
     this.particles = [];
     this.stepTimer = 0;
-
-    // Interaction feedback toast inside canvas
-    this.feedback = { text: '', timer: 0, x: 0, y: 0 };
+    this.feedback = { text: '', timer: 0, x: 0, y: 0, color: '#38bdf8' };
 
     // Facility walls & obstacles (AABB)
     this.obstacles = [
-      // Outer boundary walls
       { x: 0, y: 0, w: 1040, h: 28 },
       { x: 0, y: 592, w: 1040, h: 28 },
       { x: 0, y: 0, w: 28, h: 620 },
       { x: 1012, y: 0, w: 28, h: 620 },
-
-      // Interior bulkheads & crates
       { x: 250, y: 28, w: 32, h: 210 },
       { x: 250, y: 380, w: 32, h: 212 },
       { x: 460, y: 210, w: 110, h: 68 },
@@ -70,11 +84,59 @@ export class GameEngine {
       { x: 840, y: 220, w: 72, h: 56 },
     ];
 
-    // Interactive props
+    // Oxygen Refill Stations & other interactive props
     this.interactables = [
-      { id: 'o2-tank', x: 385, y: 130, radius: 48, key: 'E', label: 'Refill O₂ Canister', color: '#38bdf8', used: false },
-      { id: 'terminal', x: 645, y: 295, radius: 52, key: 'E', label: 'Activate Power Relay', color: '#f59e0b', used: false },
-      { id: 'airlock', x: 955, y: 310, radius: 58, key: 'E', label: 'Open Sector Airlock', color: '#22d3ee', used: false },
+      {
+        id: 'o2-station-1',
+        type: 'refill',
+        x: 385,
+        y: 130,
+        radius: 48,
+        key: 'E',
+        label: 'Refill Oxygen (Station)',
+        color: '#38bdf8',
+        cooldown: 0,
+      },
+      {
+        id: 'o2-station-2',
+        type: 'refill',
+        x: 645,
+        y: 500,
+        radius: 48,
+        key: 'E',
+        label: 'Refill Oxygen (Station)',
+        color: '#38bdf8',
+        cooldown: 0,
+      },
+      {
+        id: 'terminal',
+        type: 'terminal',
+        x: 645,
+        y: 295,
+        radius: 52,
+        key: 'E',
+        label: 'Activate Power Relay',
+        color: '#f59e0b',
+        used: false,
+      },
+      {
+        id: 'airlock',
+        type: 'airlock',
+        x: 955,
+        y: 310,
+        radius: 58,
+        key: 'E',
+        label: 'Open Sector Airlock',
+        color: '#22d3ee',
+        used: false,
+      },
+    ];
+
+    // Collectible Oxygen Tanks (auto-pickup on contact)
+    this.tanks = [
+      { id: 'tank-1', x: 150, y: 135, radius: 14, restore: 25, collected: false },
+      { id: 'tank-2', x: 375, y: 465, radius: 14, restore: 25, collected: false },
+      { id: 'tank-3', x: 855, y: 410, radius: 14, restore: 25, collected: false },
     ];
 
     this.nearbyInteractable = null;
@@ -87,6 +149,7 @@ export class GameEngine {
     window.addEventListener('keydown', this.handleKeyDown);
     this.input.attach();
     this.loop.start();
+    this.pushHudUpdate();
   }
 
   destroy() {
@@ -115,25 +178,42 @@ export class GameEngine {
       return;
     }
 
-    if (this.isPaused) return;
+    if (this.isPaused || this.isGameOver) return;
 
     if (event.code === 'KeyF') {
       this.player.flashlightOn = !this.player.flashlightOn;
-      this.showFeedback(this.player.flashlightOn ? 'FLASHLIGHT ON' : 'FLASHLIGHT OFF');
+      this.showFeedback(
+        this.player.flashlightOn ? 'FLASHLIGHT ON' : 'FLASHLIGHT OFF',
+        '#f59e0b'
+      );
     }
 
     if (event.code === 'KeyE' && this.nearbyInteractable) {
-      this.nearbyInteractable.used = true;
-      this.showFeedback(`✓ ${this.nearbyInteractable.label}`);
+      const item = this.nearbyInteractable;
+      if (item.type === 'refill') {
+        this.restoreOxygen(100);
+        this.showFeedback('O₂ RESTORED 100%', '#38bdf8');
+      } else {
+        item.used = true;
+        this.showFeedback(`✓ ${item.label}`, '#22c55e');
+      }
+      this.pushHudUpdate();
     }
   }
 
-  showFeedback(text) {
+  restoreOxygen(percent) {
+    const addedSeconds = (percent / 100) * this.oxygenMaxSeconds;
+    this.oxygenSeconds = Math.min(this.oxygenMaxSeconds, this.oxygenSeconds + addedSeconds);
+    this.oxygen = (this.oxygenSeconds / this.oxygenMaxSeconds) * 100;
+  }
+
+  showFeedback(text, color = '#38bdf8') {
     this.feedback = {
       text,
       timer: 1.4,
       x: this.player.x,
       y: this.player.y - 34,
+      color,
     };
   }
 
@@ -148,10 +228,22 @@ export class GameEngine {
     return { scale, offsetX, offsetY };
   }
 
+  pushHudUpdate() {
+    this.onHudUpdate({
+      oxygen: this.oxygen,
+      oxygenSeconds: this.oxygenSeconds,
+      battery: this.player.battery,
+      interactionPrompt: this.nearbyInteractable
+        ? { key: this.nearbyInteractable.key, label: this.nearbyInteractable.label }
+        : null,
+    });
+  }
+
   update(dt) {
-    if (this.isPaused) return;
+    if (this.isPaused || this.isGameOver) return;
 
     const p = this.player;
+    this.warningPulse += dt * (this.oxygen <= 10 ? 7 : 3.5);
 
     // Input direction (WASD + Arrow Keys)
     let moveX = 0;
@@ -174,12 +266,10 @@ export class GameEngine {
 
     const targetSpeed = sprinting ? p.sprintSpeed : p.walkSpeed;
 
-    // Smooth acceleration / damping
     if (mag > 0) {
-      p.vx += (moveX * targetSpeed - p.vx) * Math.min(1, p.accel * dt / targetSpeed);
-      p.vy += (moveY * targetSpeed - p.vy) * Math.min(1, p.accel * dt / targetSpeed);
+      p.vx += (moveX * targetSpeed - p.vx) * Math.min(1, (p.accel * dt) / targetSpeed);
+      p.vy += (moveY * targetSpeed - p.vy) * Math.min(1, (p.accel * dt) / targetSpeed);
 
-      // Smooth facing angle rotation
       const targetAngle = Math.atan2(moveY, moveX);
       let diff = targetAngle - p.angle;
       while (diff > Math.PI) diff -= Math.PI * 2;
@@ -188,7 +278,6 @@ export class GameEngine {
 
       p.animTime += dt * (sprinting ? 14 : 9);
 
-      // Footstep dust particles
       this.stepTimer -= dt;
       if (this.stepTimer <= 0) {
         this.stepTimer = sprinting ? 0.12 : 0.22;
@@ -217,6 +306,30 @@ export class GameEngine {
     this.resolveCollisions();
     p.y += p.vy * dt;
     this.resolveCollisions();
+
+    // Continuous Oxygen Drain (faster when sprinting & scaled by difficulty)
+    const drainRate = (sprinting ? this.sprintDrainMult : 1.0) * this.difficultyMult;
+    this.oxygenSeconds = Math.max(0, this.oxygenSeconds - dt * drainRate);
+    this.oxygen = (this.oxygenSeconds / this.oxygenMaxSeconds) * 100;
+
+    if (this.oxygenSeconds <= 0) {
+      this.oxygen = 0;
+      this.isGameOver = true;
+      this.pushHudUpdate();
+      this.onGameOver();
+      return;
+    }
+
+    // Collectible Oxygen Tank pickups
+    for (const tank of this.tanks) {
+      if (tank.collected) continue;
+      if (Math.hypot(p.x - tank.x, p.y - tank.y) <= p.radius + tank.radius + 4) {
+        tank.collected = true;
+        this.restoreOxygen(tank.restore);
+        this.showFeedback(`+${tank.restore}% O₂ TANK`, '#38bdf8');
+        this.pushHudUpdate();
+      }
+    }
 
     // Flashlight battery drain
     if (p.flashlightOn && p.battery > 0) {
@@ -249,16 +362,10 @@ export class GameEngine {
       }
     }
 
-    // Throttled HUD update (~15fps)
     const now = performance.now();
-    if (now - this.lastHudPush > 65) {
+    if (now - this.lastHudPush > 80) {
       this.lastHudPush = now;
-      this.onHudUpdate({
-        battery: p.battery,
-        interactionPrompt: this.nearbyInteractable
-          ? { key: this.nearbyInteractable.key, label: this.nearbyInteractable.label }
-          : null,
-      });
+      this.pushHudUpdate();
     }
   }
 
@@ -298,7 +405,7 @@ export class GameEngine {
     ctx.fillStyle = '#0a111e';
     ctx.fillRect(0, 0, this.worldWidth, this.worldHeight);
 
-    // Subtle floor grid
+    // Floor grid
     ctx.strokeStyle = CANVAS_CONFIG.GRID_COLOR;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -312,21 +419,47 @@ export class GameEngine {
     }
     ctx.stroke();
 
-    // Interactive props
+    // Collectible Oxygen Tanks
+    for (const tank of this.tanks) {
+      if (tank.collected) continue;
+      ctx.save();
+      ctx.translate(tank.x, tank.y);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+      ctx.beginPath();
+      ctx.arc(0, 0, tank.radius + 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0284c7';
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-7, -11, 14, 22);
+      ctx.strokeRect(-7, -11, 14, 22);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 8px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('O₂', 0, 3);
+      ctx.restore();
+    }
+
+    // Refill Stations & Interactive Props
     for (const item of this.interactables) {
       const isNear = this.nearbyInteractable?.id === item.id;
       ctx.save();
       ctx.beginPath();
-      ctx.arc(item.x, item.y, isNear ? 20 : 15, 0, Math.PI * 2);
-      ctx.fillStyle = item.used ? 'rgba(34, 197, 94, 0.25)' : 'rgba(56, 189, 248, 0.14)';
+      ctx.arc(item.x, item.y, isNear ? 22 : 17, 0, Math.PI * 2);
+      ctx.fillStyle =
+        item.type === 'refill'
+          ? 'rgba(6, 182, 212, 0.22)'
+          : item.used
+            ? 'rgba(34, 197, 94, 0.25)'
+            : 'rgba(56, 189, 248, 0.14)';
       ctx.fill();
       ctx.lineWidth = isNear ? 2.5 : 1.5;
       ctx.strokeStyle = item.used ? '#22c55e' : item.color;
       ctx.stroke();
       ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 10px Consolas, monospace';
+      ctx.font = 'bold 9px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(item.used ? 'OK' : item.key, item.x, item.y + 4);
+      ctx.fillText(item.type === 'refill' ? 'O₂+' : item.used ? 'OK' : item.key, item.x, item.y + 3);
       ctx.restore();
     }
 
@@ -368,7 +501,7 @@ export class GameEngine {
       ctx.restore();
     }
 
-    // Player rendering with bob animation
+    // Player rendering
     const p = this.player;
     const bob = p.isMoving ? Math.sin(p.animTime) * (p.isSprinting ? 2.6 : 1.5) : 0;
 
@@ -376,22 +509,17 @@ export class GameEngine {
     ctx.translate(p.x, p.y);
     ctx.rotate(p.angle);
 
-    // Subtle sprint aura / shadow
     ctx.beginPath();
     ctx.arc(0, 0, p.radius + (p.isSprinting ? 5 : 2), 0, Math.PI * 2);
-    ctx.fillStyle = p.isSprinting
-      ? 'rgba(56, 189, 248, 0.2)'
-      : 'rgba(6, 182, 212, 0.1)';
+    ctx.fillStyle = p.isSprinting ? 'rgba(245, 158, 11, 0.22)' : 'rgba(6, 182, 212, 0.1)';
     ctx.fill();
 
-    // Oxygen backpack
     ctx.fillStyle = '#0f172a';
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 1.5;
     ctx.fillRect(-17, -9 + bob * 0.4, 9, 18);
     ctx.strokeRect(-17, -9 + bob * 0.4, 9, 18);
 
-    // Suit shoulders / body
     ctx.beginPath();
     ctx.arc(0, bob * 0.3, p.radius - 2, 0, Math.PI * 2);
     ctx.fillStyle = '#1e293b';
@@ -400,7 +528,6 @@ export class GameEngine {
     ctx.strokeStyle = p.isSprinting ? '#f59e0b' : '#38bdf8';
     ctx.stroke();
 
-    // Glowing cyan visor
     ctx.beginPath();
     ctx.arc(6, bob * 0.3, 6.5, -0.9, 0.9);
     ctx.fillStyle = '#38bdf8';
@@ -408,18 +535,38 @@ export class GameEngine {
 
     ctx.restore();
 
-    // Floating interaction/toggle feedback
+    // Floating interaction/pickup feedback
     if (this.feedback.timer > 0) {
       const alpha = Math.min(1, this.feedback.timer);
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.font = 'bold 12px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#38bdf8';
+      ctx.fillStyle = this.feedback.color;
       ctx.fillText(this.feedback.text, this.feedback.x, this.feedback.y);
       ctx.restore();
     }
 
     ctx.restore();
+
+    // Screen-space Low / Critical Oxygen warning vignette
+    if (this.oxygen <= 25) {
+      const isCritical = this.oxygen <= 10;
+      const pulse = 0.5 + 0.5 * Math.sin(this.warningPulse);
+      const strength = (isCritical ? 0.32 : 0.16) * (0.65 + 0.35 * pulse);
+      const color = isCritical ? `rgba(239, 68, 68, ${strength.toFixed(3)})` : `rgba(245, 158, 11, ${strength.toFixed(3)})`;
+      const vignette = ctx.createRadialGradient(
+        width / 2,
+        height / 2,
+        Math.min(width, height) * 0.25,
+        width / 2,
+        height / 2,
+        Math.max(width, height) * 0.72
+      );
+      vignette.addColorStop(0, 'rgba(0,0,0,0)');
+      vignette.addColorStop(1, color);
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0, 0, width, height);
+    }
   }
 }
